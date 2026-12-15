@@ -2609,6 +2609,21 @@ export function SettingsView() {
                     userProvidersData={userProvidersData}
                     presets={PROVIDER_PRESETS}
                     isAdmin={isAdmin}
+                    onSave={async (data) => {
+                      if (isAdmin) {
+                        await handleSaveProvider({
+                          category: data.category, provider: data.provider, name: data.name,
+                          apiKey: data.apiKey || providersData[data.category]?.find((p) => p.provider === data.provider)?.apiKey || '',
+                          baseUrl: data.baseUrl, model: data.model, isActive: true,
+                        })
+                      } else {
+                        await handleSaveUserProvider({
+                          ...data,
+                          apiKey: data.apiKey || userProvidersData[data.category]?.find((p) => p.provider === data.provider)?.apiKey || '',
+                          isActive: true,
+                        })
+                      }
+                    }}
                     onEdit={handleEditProvider}
                     onTest={async () => {
                       const [category, provider] = selectedProviderKey.split(':') as [AiCategory, string]
@@ -2897,6 +2912,7 @@ function ProviderDetailView({
   userProvidersData,
   presets,
   isAdmin,
+  onSave,
   onEdit,
   onTest,
   onDelete,
@@ -2907,6 +2923,7 @@ function ProviderDetailView({
   userProvidersData: Record<string, ProviderConfig[]>
   presets: Record<AiCategory, ProviderPreset[]>
   isAdmin: boolean
+  onSave: (data: { category: AiCategory; provider: string; name: string; apiKey: string; baseUrl: string; model: string }) => Promise<void>
   onEdit: () => void
   onTest: () => Promise<{ success: boolean; model?: string; error?: string; responsePreview?: string } | null>
   onDelete: () => Promise<void>
@@ -2955,6 +2972,14 @@ function ProviderDetailView({
   } | null>(null)
   const [testing, setTesting] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [apiKeyInput, setApiKeyInput] = useState('')
+  const [selectedModel, setSelectedModel] = useState(defaultModel ?? '')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setSelectedModel(defaultModel ?? '')
+    setApiKeyInput('')
+  }, [providerKey, defaultModel])
 
   const handleTest = async () => {
     setTesting(true)
@@ -2976,6 +3001,15 @@ function ProviderDetailView({
     }
   }
 
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await onSave({ category, provider, name: displayName, apiKey: apiKeyInput.trim(), baseUrl, model: selectedModel })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const protocolLabel = preset?.provider === 'custom'
     ? 'Custom'
     : preset?.defaultBaseUrl?.includes('anthropic')
@@ -2990,6 +3024,9 @@ function ProviderDetailView({
       : hasKey
         ? '••••••••'
         : '—'
+
+  const categoryType = category === 'llm' ? 'text' : category === 'tts' ? 'audio' : category
+  const visibleModels = modelList.filter((m) => m.type === categoryType)
 
   return (
     <div className="space-y-5">
@@ -3044,7 +3081,7 @@ function ProviderDetailView({
             </div>
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">API Key</span>
-              <span className="col-span-2 font-mono">{apiKeyDisplay}</span>
+              <Input type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder={hasKey ? `已配置（${apiKeyDisplay}），留空不修改` : '请输入 API Key'} className="col-span-2 h-8 text-xs" />
             </div>
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">Env Variable</span>
@@ -3057,7 +3094,7 @@ function ProviderDetailView({
       </Card>
 
       {/* Model list */}
-      {modelList.length > 0 && (
+      {visibleModels.length > 0 && (
         <Card className="border-border/50">
           <CardContent className="p-0">
             <div className="px-4 py-2.5 border-b border-border/30">
@@ -3066,13 +3103,14 @@ function ProviderDetailView({
               </p>
             </div>
             <div className="divide-y divide-border/30">
-              {modelList.map((m) => {
-                const isDefault = m.id === defaultModel
+              {visibleModels.map((m) => {
+                const isDefault = m.id === selectedModel
                 const tagColor = getTypeTagColor(m.type as 'text' | 'image' | 'video' | 'audio')
                 return (
                   <div
                     key={m.id}
-                    className="px-4 py-2 flex items-center gap-2 text-xs"
+                    role="button" tabIndex={0} onClick={() => setSelectedModel(m.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedModel(m.id) }}
+                    className={`px-4 py-2 flex items-center gap-2 text-xs cursor-pointer ${isDefault ? 'bg-primary/5' : 'hover:bg-muted/30'}`}
                   >
                     <Check
                       className={`size-3 flex-shrink-0 ${
@@ -3134,6 +3172,10 @@ function ProviderDetailView({
 
       {/* Action buttons */}
       <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/30">
+        <Button size="sm" onClick={handleSave} disabled={saving || !selectedModel} className="gap-1.5 mr-auto">
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+          保存并设为当前供应商
+        </Button>
         {!isCustom && isAdmin && (
           <Button
             variant="default"

@@ -15,7 +15,7 @@ import { DEFAULT_SYSTEM_PROMPTS } from './prompts'
 import { getOpenAIToolsForAgent } from './tools/index'
 import { getExecutorsForAgent, ToolExecutor } from './tools/executors'
 import { loadAgentSkill } from './skills'
-import { getActiveProviderForUser, withAiRetry } from '@/lib/ai-config'
+import { friendlyUpstreamError, getActiveProviderForUser, withAiRetry } from '@/lib/ai-config'
 
 // ============================================================
 // Extended message types for tool calling
@@ -223,7 +223,7 @@ async function callLLMWithTools(
   // ⚠️ 每次重连都重新 arm 一个全新的 controller/signal，避免上一次尝试
   // 被中止后，新尝试拿到已 aborted 的 signal 立即失败。
   let controller = new AbortController()
-  let inactivityTimer: ReturnType<typeof setTimeout>
+  let inactivityTimer: ReturnType<typeof setTimeout> | undefined
   const armInactivityGuard = () => {
     controller = new AbortController()
     clearTimeout(inactivityTimer)
@@ -313,27 +313,7 @@ async function callLLMWithTools(
     if (!res.ok) {
       const text = await res.text().catch(() => 'Unknown error')
 
-      // Provide user-friendly error messages based on status code
-      let friendlyError: string
-      if (res.status === 401 || res.status === 403) {
-        friendlyError = `AI 供应商认证失败 (HTTP ${res.status})：请检查 API Key 是否正确配置`
-      } else if (res.status === 404) {
-        // Model not found — extract model name from error if possible
-        const modelMatch = text.match(/model[^"]*"?([^"]+)"?/i)
-        const modelName = modelMatch ? modelMatch[1] : '当前模型'
-        friendlyError = `模型不可用 (HTTP 404)：${modelName} 可能已下线，请在设置中切换其他模型`
-      } else if (res.status === 410) {
-        // Gone — model EOL
-        const eolMatch = text.match(/model['"]?\s*['"]?([^'"]+)['"]?.*?(\d{4}-\d{2}-\d{2})/i)
-        const modelName = eolMatch ? eolMatch[1] : '当前模型'
-        friendlyError = `模型已下线 (HTTP 410)：${modelName} 已停止服务，请在设置中切换其他模型`
-      } else if (res.status === 429) {
-        friendlyError = `请求频率超限 (HTTP 429)：请稍后重试或联系供应商提升配额`
-      } else if (res.status >= 500) {
-        friendlyError = `AI 供应商服务异常 (HTTP ${res.status})：请稍后重试`
-      } else {
-        friendlyError = `AI 调用失败 (HTTP ${res.status})：${text.slice(0, 200)}`
-      }
+      const friendlyError = friendlyUpstreamError(res.status, text)
 
       console.error(`[callLLMWithTools] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: options.model || provider.model })
       throw new Error(friendlyError)
@@ -350,7 +330,7 @@ async function callLLMWithTools(
     const res = await withAiRetry(openStream, 'callLLMWithTools')
 
     // ── Stream reading + tool call assembly ──
-    const reader = res.body.getReader()
+    const reader = res.body!.getReader()
     const decoder = new TextDecoder()
 
     let content = ''

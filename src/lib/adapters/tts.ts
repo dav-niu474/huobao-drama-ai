@@ -126,12 +126,12 @@ export class ChatfireTTSAdapter implements TTSProviderAdapter {
 
     const baseResp = resp.base_resp as Record<string, unknown> | undefined
     if (baseResp && (baseResp.status_code as number) !== 0) {
-      return { format: 'mp3' }
+      throw new Error(`Chatfire TTS API error: ${baseResp.status_msg || 'Unknown error'} (code: ${baseResp.status_code})`)
     }
 
     const data = resp.data as Record<string, unknown> | undefined
     if (!data) {
-      return { format: 'mp3' }
+      throw new Error('Chatfire TTS API error: response missing data field')
     }
 
     const audioHex = data.audio as string | undefined

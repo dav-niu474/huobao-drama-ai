@@ -31,6 +31,7 @@ const TYPE_PATTERNS: PatternRule[] = [
     type: 'video',
     label: 'VIDEO',
     patterns: [
+      /agnes[-_]video/i,
       /cogvideo/i,
       /video[-_]?(gen|generation|creation)/i,
       /seedance/i,
@@ -55,6 +56,7 @@ const TYPE_PATTERNS: PatternRule[] = [
     type: 'image',
     label: 'IMAGE',
     patterns: [
+      /agnes[-_]image/i,
       /cogview/i,
       /dall[-_]?e/i,
       /imagen/i,

@@ -67,8 +67,13 @@ interface NovelChapter {
 interface RawNovelPanelProps {
   episodeId?: string
   rawContent: string
+  scriptContent: string
   onRawContentChange: (v: string) => void
   onSaveRaw: () => Promise<void>
+  onRewrite: () => void
+  onSkipRewrite: () => void
+  aiLoading: boolean
+  isRewriting: boolean
   saving: boolean
   // Legacy toolbar affordances from the parent workspace
   hasSourceChapterIds: boolean
@@ -82,8 +87,13 @@ interface RawNovelPanelProps {
 function RawNovelPanel({
   episodeId,
   rawContent,
+  scriptContent,
   onRawContentChange,
   onSaveRaw,
+  onRewrite,
+  onSkipRewrite,
+  aiLoading,
+  isRewriting,
   saving,
   hasSourceChapterIds,
   hasGlobalAssets,
@@ -96,6 +106,7 @@ function RawNovelPanel({
   const [loading, setLoading] = useState(true)
   const [chapters, setChapters] = useState<NovelChapter[]>([])
   const [importMode, setImportMode] = useState<'paste' | 'upload'>('paste')
+  const [showImport, setShowImport] = useState(false)
   const [pastedText, setPastedText] = useState('')
   const [fileName, setFileName] = useState('')
   const [importing, setImporting] = useState(false)
@@ -461,7 +472,29 @@ function RawNovelPanel({
 
       {/* Body — either input UI or chapter table */}
       <div className="flex-1 overflow-auto p-6">
-        {!hasChapters ? (
+        {(rawContent.trim() || scriptContent.trim()) && !showImport ? (
+          <div className="mx-auto max-w-3xl rounded-lg border border-border/50 bg-muted/20 p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold">原始内容已就绪</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {rawContent.trim() ? `共 ${rawContent.length} 字 · 已从小说导入` : `当前剧本 ${scriptContent.length} 字`}
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setShowImport(true)}>
+                重新导入/替换原文
+              </Button>
+            </div>
+            <div className="mt-6 flex gap-3">
+              <Button onClick={onRewrite} disabled={!rawContent.trim() || aiLoading || isRewriting} className="amber-glow">
+                <Sparkles className="size-4" /> AI 改写
+              </Button>
+              <Button variant="outline" onClick={onSkipRewrite} disabled={!rawContent.trim()}>
+                跳过改写
+              </Button>
+            </div>
+          </div>
+        ) : !hasChapters ? (
           <Tabs value={importMode} onValueChange={(v) => setImportMode(v as 'paste' | 'upload')}>
             <TabsList>
               <TabsTrigger value="paste">
@@ -828,6 +861,11 @@ export function ScriptPanel({
       <RawNovelPanel
         episodeId={episodeId}
         rawContent={rawContent}
+        scriptContent={scriptContent}
+        onRewrite={handleRewrite}
+        onSkipRewrite={handleSkipRewrite}
+        aiLoading={aiLoading}
+        isRewriting={isRewriting}
         onRawContentChange={setRawContent}
         onSaveRaw={handleSaveRaw}
         saving={saving}

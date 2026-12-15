@@ -94,19 +94,22 @@ export class OpenAIImageAdapter implements ImageProviderAdapter {
     imageUrl?: string
     imageBase64?: string
   } {
-    // Async response — provider returns a task_id
-    if (result?.task_id) {
-      return { isAsync: true, taskId: result.task_id }
-    }
-
-    // Sync response — provider returns data array with image URLs
+    // Sync response first — some providers (e.g. Agnes) return both
+    // data[0].url and a task_id; the image is already done.
     if (result?.data?.length) {
       const url = result.data[0]?.url
       const b64 = result.data[0]?.b64_json
       if (b64) {
         return { isAsync: false, imageBase64: b64 }
       }
-      return { isAsync: false, imageUrl: url }
+      if (url) {
+        return { isAsync: false, imageUrl: url }
+      }
+    }
+
+    // Async response — provider returns only a task_id
+    if (result?.task_id) {
+      return { isAsync: true, taskId: result.task_id }
     }
 
     return { isAsync: false }

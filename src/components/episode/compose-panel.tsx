@@ -248,7 +248,7 @@ export function ComposePanel({
                       ? '将所有已合成镜头用 FFmpeg 拼接为带配音字幕的 MP4 成片'
                       : shotsWithVideo === 0
                         ? '先生成镜头视频，再逐镜合成后即可拼接成片'
-                        : '服务端 FFmpeg 不可用：可逐镜合成（含字幕）后使用「预览完整视频」'}
+                        : '当前部署环境暂不支持服务端视频合并，单集成片和导出暂不可用。可下载各镜头视频后，使用本地剪辑软件按顺序合并；也可继续逐镜合成并在此预览。'}
                   </p>
                 </div>
               </div>
@@ -258,7 +258,7 @@ export function ComposePanel({
                 disabled={merging || !ffmpegAvailable || shotsWithVideo === 0 || !!composing || aiLoading}
                 onClick={handleServerMerge}
                 className="amber-glow flex-shrink-0"
-                title={ffmpegAvailable ? '合并所有镜头视频为整集成片' : '服务端 FFmpeg 不可用'}
+                title={ffmpegAvailable ? '合并所有镜头视频为整集成片' : '当前环境暂不支持整集合并，请逐镜下载后自行合并'}
               >
                 {merging ? <Loader2 className="size-3.5 animate-spin" /> : <Clapperboard className="size-3.5" />}
                 合并成片（FFmpeg）
@@ -268,7 +268,12 @@ export function ComposePanel({
 
           {/* Toolbar actions */}
           <div className="flex items-center gap-2 flex-wrap">
-            <Button
+              {!ffmpegAvailable && !episodeVideoUrl && (
+                <p className="text-[10px] text-muted-foreground">
+                  暂无整集成片可导出。请在下方逐镜下载视频后自行合并。
+                </p>
+              )}
+              <Button
               size="sm"
               variant="outline"
               onClick={() => handleComposeAll()}
@@ -283,7 +288,7 @@ export function ComposePanel({
                 </Badge>
               )}
             </Button>
-            <Button
+              <Button
               size="sm"
               variant="outline"
               onClick={handleStartPreview}

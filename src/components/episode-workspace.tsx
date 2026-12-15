@@ -108,6 +108,7 @@ export function EpisodeWorkspace() {
   const [scriptGenerating, setScriptGenerating] = useState(false)
   const [dramaEpisodes, setDramaEpisodes] = useState<Episode[]>([])
   const [switchingEpisode, setSwitchingEpisode] = useState(false)
+  const [episodeLoading, setEpisodeLoading] = useState(true)
   // 「从小说分集」弹窗（顶栏入口；剧本页空态另有内嵌导入卡片）
   const [splitOpen, setSplitOpen] = useState(false)
   const [rawContent, setRawContent] = useState('')
@@ -310,7 +311,11 @@ export function EpisodeWorkspace() {
   // 捕获的 selectedEpisodeId 还是旧值，直接调用会 fetch 旧 id 报 404
   const fetchEpisode = useCallback(async (episodeIdOverride?: string) => {
     const targetId = episodeIdOverride ?? selectedEpisodeId
-    if (!targetId) return
+    if (!targetId) {
+      setEpisodeLoading(false)
+      return
+    }
+    setEpisodeLoading(true)
     try {
       const detail = await api.episodes.get(targetId)
       setCurrentEpisode(detail)
@@ -376,6 +381,8 @@ export function EpisodeWorkspace() {
       }
 
       toast({ title: '加载集数据失败', description: String(err), variant: 'destructive' })
+    } finally {
+      setEpisodeLoading(false)
     }
   }, [selectedEpisodeId, selectedDramaId, setCurrentEpisode, setCurrentDrama, toast])
 
@@ -2067,6 +2074,7 @@ export function EpisodeWorkspace() {
         <ScriptStudio
           key={episode?.id ?? 'no-episode'}
           episode={episode}
+          episodeLoading={episodeLoading}
           scriptContent={scriptContent}
           onScriptContentChange={setScriptContent}
           onSaveDraft={handleSaveScript}

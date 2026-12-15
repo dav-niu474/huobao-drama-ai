@@ -177,7 +177,7 @@ export function ProductionPanel({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={handleGenerateAllVideos}
+                  onClick={() => handleGenerateAllVideos()}
                   disabled={!!generatingVideo || !!generatingShotImg}
                 >
                   {generatingVideo ? <Loader2 className="size-3.5 animate-spin" /> : <Video className="size-3.5" />}
@@ -188,7 +188,7 @@ export function ProductionPanel({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleGenerateAllTts}
+                onClick={() => handleGenerateAllTts()}
                 disabled={generatingAllTts || !!generatingTts || pendingTtsShots.length === 0}
               >
                 {generatingAllTts || generatingTts ? <Loader2 className="size-3.5 animate-spin" /> : <Music className="size-3.5" />}
@@ -200,7 +200,7 @@ export function ProductionPanel({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleComposeAll}
+                onClick={() => handleComposeAll()}
                 disabled={composingAll || !!composing || shotsWithVideo === 0}
                 className="amber-glow"
               >

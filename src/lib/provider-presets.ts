@@ -207,6 +207,20 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
       ],
     },
     {
+      provider: 'agnes',
+      name: 'Agnes AI',
+      defaultBaseUrl: 'https://apihub.agnes-ai.com/v1',
+      defaultModel: 'agnes-2.5-flash',
+      description: 'Agnes AI — Flash 系列免费可用，OpenAI 兼容接口，支持工具调用与流式输出',
+      envKey: 'AGNES_API_KEY',
+      availableModels: [
+        { id: 'agnes-2.5-flash', name: 'Agnes 2.5 Flash', tags: ['免费', '推荐', '快速'] },
+        { id: 'agnes-3.0-flash', name: 'Agnes 3.0 Flash', tags: ['免费', '最新', '快速'] },
+        { id: 'agnes-2.5-pro', name: 'Agnes 2.5 Pro', tags: ['付费', '推理'] },
+        { id: 'agnes-3.0-pro', name: 'Agnes 3.0 Pro', tags: ['付费', '最新'] },
+      ],
+    },
+    {
       provider: 'custom',
       name: '自定义 OpenAI 兼容',
       defaultBaseUrl: '',
@@ -216,6 +230,19 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
     },
   ],
   image: [
+    {
+      provider: 'agnes',
+      name: 'Agnes AI',
+      defaultBaseUrl: 'https://apihub.agnes-ai.com/v1',
+      defaultModel: 'agnes-image-2.5-flash',
+      description: 'Agnes AI 图片生成',
+      envKey: 'AGNES_API_KEY',
+      availableModels: [
+        { id: 'agnes-image-2.5-flash', name: 'Agnes Image 2.5 Flash', tags: ['推荐', '快速'] },
+        { id: 'agnes-image-2.1-flash', name: 'Agnes Image 2.1 Flash' },
+        { id: 'agnes-image-2.0-flash', name: 'Agnes Image 2.0 Flash' },
+      ],
+    },
     {
       provider: 'z-ai-sdk',
       name: 'Z.ai 内置图片生成（免 Key）',
@@ -331,6 +358,19 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
     },
   ],
   video: [
+    {
+      provider: 'agnes',
+      name: 'Agnes AI',
+      defaultBaseUrl: 'https://apihub.agnes-ai.com/v1',
+      defaultModel: 'agnes-video-2.5-flash',
+      description: 'Agnes AI 视频生成',
+      envKey: 'AGNES_API_KEY',
+      availableModels: [
+        { id: 'agnes-video-2.5-flash', name: 'Agnes Video 2.5 Flash', tags: ['推荐', '快速'] },
+        { id: 'agnes-video-2.5', name: 'Agnes Video 2.5' },
+        { id: 'agnes-video-3.0-preview', name: 'Agnes Video 3.0 Preview', tags: ['最新'] },
+      ],
+    },
     {
       provider: 'z-ai-sdk',
       name: 'Z.ai 内置视频生成（免 Key）',

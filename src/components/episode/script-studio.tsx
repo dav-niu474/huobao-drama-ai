@@ -212,6 +212,7 @@ interface ChatMessage {
 
 export interface ScriptStudioProps {
   episode: EpisodeDetail | null
+  episodeLoading: boolean
   scriptContent: string
   onScriptContentChange: (v: string) => void
   onSaveDraft: () => Promise<void>
@@ -228,6 +229,7 @@ export interface ScriptStudioProps {
 
 export function ScriptStudio({
   episode,
+  episodeLoading,
   scriptContent,
   onScriptContentChange,
   onSaveDraft,
@@ -465,7 +467,12 @@ export function ScriptStudio({
             )}
           </div>
 
-          {generating ? (
+          {episodeLoading ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 pb-4 text-center">
+              <Loader2 className="size-7 animate-spin text-lime-300" />
+              <div className="text-sm text-neutral-200">正在加载剧本</div>
+            </div>
+          ) : generating ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 pb-4 text-center">
               <Loader2 className="size-7 animate-spin text-lime-300" />
               <div className="text-sm text-neutral-200">AI 正在生成本集剧本…</div>
