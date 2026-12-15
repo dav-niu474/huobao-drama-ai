@@ -457,23 +457,7 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
               <ProjectCard
                 key={drama.id}
                 drama={drama}
-                onClick={async () => {
-                  // Navigate directly to pipeline production
-                  // Find or create the first episode for this drama
-                  try {
-                    const eps = await api.episodes.list(drama.id)
-                    if (eps && eps.length > 0) {
-                      navigateToEpisode(drama.id, eps[0].id)
-                    } else {
-                      // No episodes yet — create one and go to pipeline
-                      const ep = await api.episodes.create(drama.id, { title: '第1集' })
-                      navigateToEpisode(drama.id, ep.id)
-                    }
-                  } catch {
-                    // Fallback: go to project detail if episode creation fails
-                    navigateToProject(drama.id)
-                  }
-                }}
+                onClick={() => navigateToProject(drama.id)}
                 onDelete={() => setDeleteTarget(drama)}
                 tc={tc}
                 tp={tp}
