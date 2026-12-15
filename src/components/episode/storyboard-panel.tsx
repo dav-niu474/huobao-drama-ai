@@ -201,7 +201,7 @@ export function StoryboardPanel({
             <Button
               size="sm"
               variant="outline"
-              onClick={handleGenerateAllVideos}
+              onClick={() => handleGenerateAllVideos()}
               disabled={!!generatingVideo || !!generatingShotImg}
               className="amber-glow"
             >
@@ -217,7 +217,7 @@ export function StoryboardPanel({
             <Button
               size="sm"
               variant="outline"
-              onClick={handleGenerateAllImages}
+              onClick={() => handleGenerateAllImages()}
               disabled={!!generatingShotImg || !!generatingVideo}
               className="amber-glow"
             >

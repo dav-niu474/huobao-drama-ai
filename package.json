@@ -8,6 +8,7 @@
     "postinstall": "node scripts/postinstall.js",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
+    "test": "vitest run",
     "db:push": "node scripts/pre-dev.js",
     "db:generate": "node scripts/pre-dev.js",
     "db:migrate": "prisma migrate dev",
@@ -94,6 +95,7 @@
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

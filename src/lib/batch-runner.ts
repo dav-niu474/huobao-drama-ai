@@ -88,7 +88,7 @@ export async function runBatch<T>(
   const workerCount = Math.max(1, Math.min(concurrency, items.length))
   const workers: Promise<void>[] = []
   for (let w = 0; w < workerCount; w++) {
-    workers.push(runOne(w))
+    workers.push(runOne())
   }
   await Promise.all(workers)
 

@@ -223,7 +223,7 @@ async function callLLMWithTools(
   // ⚠️ 每次重连都重新 arm 一个全新的 controller/signal，避免上一次尝试
   // 被中止后，新尝试拿到已 aborted 的 signal 立即失败。
   let controller = new AbortController()
-  let inactivityTimer: ReturnType<typeof setTimeout>
+  let inactivityTimer: ReturnType<typeof setTimeout> | undefined
   const armInactivityGuard = () => {
     controller = new AbortController()
     clearTimeout(inactivityTimer)
@@ -350,7 +350,7 @@ async function callLLMWithTools(
     const res = await withAiRetry(openStream, 'callLLMWithTools')
 
     // ── Stream reading + tool call assembly ──
-    const reader = res.body.getReader()
+    const reader = res.body!.getReader()
     const decoder = new TextDecoder()
 
     let content = ''

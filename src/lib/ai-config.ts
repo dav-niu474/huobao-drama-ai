@@ -1075,7 +1075,7 @@ export const aiClient = {
       const req = adapter.buildGenerateRequest(config, { prompt, firstFrameUrl, duration: 5 })
       // 提交请求 + 解析响应整体接入重试（此阶段尚未开始轮询，重试不会重复提交任务；
       // AsyncTaskError 不命中瞬态规则，不会重复提交）
-      const { parsed } = await withAiRetry(async () => {
+      const parsed = await withAiRetry(async () => {
         const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
 
         if (!res.ok) {

@@ -116,7 +116,7 @@ export function DubbingPanel({
           <Button
             size="sm"
             variant="outline"
-            onClick={handleGenerateAllTts}
+            onClick={() => handleGenerateAllTts()}
             disabled={generatingAllTts || !!generatingTts || aiLoading || pendingTts.length === 0}
           >
             {generatingAllTts || generatingTts ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
