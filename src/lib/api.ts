@@ -696,6 +696,14 @@ export const api = {
       }),
   },
 
+  actors: {
+    ready: () => request<{ actors: Array<{ id: string; name: string; temperament?: string; personality?: string; completeness?: number; completenessScore?: number; imageUrl?: string | null; portraitUrl?: string | null }> }>('/api/actors?status=ready').then((r) => r.actors),
+    hire: (dramaId: string, data: { actorId: string; roleName?: string; role?: string }) =>
+      request<{ character: Character }>(`/api/dramas/${dramaId}/hire-actor`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      }),
+  },
+
   // ---- Character Appearances ----
   appearances: {
     list: (characterId: string) =>

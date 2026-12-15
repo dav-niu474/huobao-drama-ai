@@ -240,10 +240,14 @@ function LogEntryItem({
   entry,
   startTimestamp,
   isLast,
+  toolState,
+  pairedToolName,
 }: {
   entry: AgentLogEntry
   startTimestamp: number
   isLast: boolean
+  toolState?: 'running' | 'success' | 'error'
+  pairedToolName?: string
 }) {
   const [expanded, setExpanded] = useState(false)
   const hasDetails = entry.toolCall || entry.toolResult || (entry.textOutput && entry.textOutput.length > 80)
@@ -252,9 +256,9 @@ function LogEntryItem({
   const isStreamingThinking = entry.isStreamingThinking
   const isErrorEntry = entry.type === 'error'
   const displayMessage = stripStepPrefix(entry.message, entry.stepNumber)
-  const thinkingPreview = isStreamingThinking && entry.message.length > 200
-    ? entry.message.slice(0, 200) + '...'
-    : entry.message
+  const isThinking = entry.type === 'thinking' || entry.type === 'text_stream'
+  const firstLine = displayMessage.split(String.fromCharCode(10), 1)[0] || displayMessage
+  const thinkingSummary = firstLine.slice(0, 60) + (firstLine.length > 60 ? '…' : '') + ' · ' + displayMessage.length + '字'
 
   return (
     <div className="relative flex gap-3">
@@ -292,7 +296,7 @@ function LogEntryItem({
               entry.type === 'completed' && 'text-emerald-600 dark:text-emerald-300'
             )}
           >
-            {isStreamingThinking ? '思考中...' : displayMessage}
+            {isThinking ? (isStreamingThinking ? '思考中...' : '思考') : displayMessage}
           </span>
           {entry.stepNumber && !displayMessage.startsWith('步骤') && !displayMessage.startsWith('Step') && (
             <span className="shrink-0 rounded bg-muted/70 px-1.5 py-px font-mono text-[10px] text-muted-foreground">
@@ -305,22 +309,22 @@ function LogEntryItem({
         </div>
 
         {/* Streaming thinking content preview */}
-        {isStreamingThinking && entry.message.length > 30 && (
-          <div className="mt-1.5 ml-0">
-            <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto">
-              {thinkingPreview}
-            </p>
-          </div>
+        {isThinking && (
+          <Collapsible open={expanded} onOpenChange={setExpanded}>
+            <CollapsibleTrigger className="mt-1 text-[11px] text-muted-foreground hover:text-foreground">{expanded ? '收起思考' : thinkingSummary}</CollapsibleTrigger>
+            <CollapsibleContent><p className="mt-1.5 text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">{displayMessage}</p></CollapsibleContent>
+          </Collapsible>
         )}
 
         {/* Tool call details */}
         {entry.toolCall && (
-          <div className="mt-1.5">
+          <div className="mt-1.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-2.5">
             <div className="flex items-center gap-1.5">
               <Wrench className="size-3 text-amber-500" />
               <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                 {TOOL_DISPLAY_NAMES[entry.toolCall.name] || entry.toolCall.name}
               </span>
+              <Badge variant="outline" className={cn('ml-auto text-[10px] px-1.5 py-0', toolState === 'error' ? 'border-red-500/30 text-red-600' : toolState === 'success' ? 'border-emerald-500/30 text-emerald-600' : 'border-amber-500/30 text-amber-600')}>{toolState === 'error' ? '失败' : toolState === 'success' ? '成功' : '运行中'}</Badge>
             </div>
             {hasDetails && (
               <Collapsible open={expanded} onOpenChange={setExpanded}>
@@ -342,7 +346,7 @@ function LogEntryItem({
 
         {/* Tool result details */}
         {entry.toolResult && (
-          <div className="mt-1.5">
+          <div className="mt-1.5 rounded-md border border-border/50 bg-muted/20 p-2">
             <div className="flex items-center gap-1.5">
               {entry.toolResult.error ? (
                 <X className="size-3 text-red-500" />
@@ -350,7 +354,7 @@ function LogEntryItem({
                 <Check className="size-3 text-emerald-500" />
               )}
               <span className={`text-xs font-semibold ${entry.toolResult.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                {entry.toolResult.error ? '执行失败' : '执行成功'}
+                {entry.toolResult.error ? '执行失败' : '执行成功'} · {TOOL_DISPLAY_NAMES[pairedToolName || entry.toolResult.name] || pairedToolName || entry.toolResult.name}
               </span>
             </div>
             {hasDetails && (
@@ -416,7 +420,9 @@ export function AgentExecutionPanel({
   defaultExpanded = true,
 }: AgentExecutionPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const [autoScroll, setAutoScroll] = useState(true)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollViewportRef = useRef<HTMLElement | null>(null)
 
   // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
@@ -428,9 +434,22 @@ export function AgentExecutionPanel({
       // Radix ScrollArea scrolls on its inner viewport, not the root node
       const viewport = root.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
       const target = viewport ?? root
-      target.scrollTop = target.scrollHeight
+      scrollViewportRef.current = target
+      if (autoScroll) target.scrollTop = target.scrollHeight
     })
-  }, [logs, expanded])
+  }, [logs, expanded, autoScroll])
+
+  useEffect(() => {
+    if (!expanded || !scrollRef.current) return
+    const viewport = scrollRef.current.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
+    if (!viewport) return
+    scrollViewportRef.current = viewport
+    const onScroll = () => {
+      setAutoScroll(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 40)
+    }
+    viewport.addEventListener('scroll', onScroll, { passive: true })
+    return () => viewport.removeEventListener('scroll', onScroll)
+  }, [expanded])
 
   const startTimestamp = logs.length > 0 ? logs[0].timestamp : Date.now()
 
@@ -551,7 +570,11 @@ export function AgentExecutionPanel({
             <ScrollArea className="max-h-96" ref={scrollRef}>
               <div className="space-y-0">
                 <AnimatePresence initial={false}>
-                  {logs.map((entry, index) => (
+                  {logs.map((entry, index) => {
+                    const call = entry.type === 'tool_call' ? entry.toolCall : undefined
+                    const matching = call ? logs.slice(index + 1).find(item => (item.type === 'tool_result' || item.type === 'tool_error') && item.toolResult?.name === call.name) : undefined
+                    const state = matching ? (matching.type === 'tool_error' || matching.toolResult?.error ? 'error' : 'success') : 'running'
+                    return (
                     <motion.div
                       key={entry.id}
                       initial={{ opacity: 0, x: -8 }}
@@ -562,9 +585,12 @@ export function AgentExecutionPanel({
                         entry={entry}
                         startTimestamp={startTimestamp}
                         isLast={index === logs.length - 1}
+                        toolState={call ? state : undefined}
+                        pairedToolName={entry.toolResult?.name}
                       />
                     </motion.div>
-                  ))}
+                    )
+                  })}
                 </AnimatePresence>
 
                 {/* Empty state */}
@@ -586,6 +612,11 @@ export function AgentExecutionPanel({
                 )}
               </div>
             </ScrollArea>
+            {!autoScroll && logs.length > 0 && (
+              <Button type="button" size="sm" variant="secondary" className="absolute bottom-6 right-8 z-10 h-7 gap-1 px-2 text-xs shadow" onClick={() => { const viewport = scrollViewportRef.current; if (viewport) viewport.scrollTop = viewport.scrollHeight; setAutoScroll(true) }}>
+                <ChevronDown className="size-3" /> 回到底部
+              </Button>
+            )}
 
             {/* Error display — skipped when the timeline already shows the identical failure row */}
             {error && !errorShownInTimeline && (

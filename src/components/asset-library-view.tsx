@@ -57,6 +57,7 @@ import {
   X,
 } from 'lucide-react'
 import { UserMenu } from '@/components/user-menu'
+import { ActorStudio } from '@/components/actor-studio'
 
 // ── Category config ──────────────────────────────────────────
 
@@ -671,6 +672,9 @@ export function AssetLibraryView() {
                 <Package className="size-3.5 mr-1" />
                 {ta('prop')}
               </TabsTrigger>
+              <TabsTrigger value="actors" className="text-xs px-3">
+                <UserCircle className="size-3.5 mr-1" />AI 演员
+              </TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -699,6 +703,7 @@ export function AssetLibraryView() {
 
       {/* Content */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
+        {category === 'actors' ? <ActorStudio /> : <>
         {loading && assets.length === 0 ? (
           /* Loading skeleton */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -767,6 +772,7 @@ export function AssetLibraryView() {
             </Button>
           </div>
         )}
+        </>}
       </main>
 
       {/* Asset Detail Dialog */}
