@@ -506,6 +506,29 @@ export async function autoInitProviders(): Promise<string[]> {
 // AI Client — unified interface with multi-provider support
 // ============================================================
 
+/** 将上游 HTTP 错误转换为可操作的提示，保留状态码供日志和重试判断使用。 */
+export function friendlyUpstreamError(status: number, text: string): string {
+  if (status === 401 || status === 403) {
+    return `AI 供应商认证失败 (HTTP ${status})：请检查 API Key 是否正确配置`
+  }
+  if (/ResourcePoolNoMatchingBinding|failed_precondition/i.test(text)) {
+    return `当前模型未开通或资源池未绑定 (HTTP ${status})：请在设置中切换模型或供应商`
+  }
+  if (
+    status === 404 || status === 410 ||
+    /model[_\s-]*(?:not[_\s-]*(?:found|exist(?:s)?|available)|unavailable)|\bmodel\b.{0,100}?(?:does not exist|doesn't exist|not found|not available|unavailable)|no such model|模型(?:不存在|不可用)/i.test(text)
+  ) {
+    return `模型不可用 (HTTP ${status})：请在设置中切换其他模型`
+  }
+  if (status === 429 || /\b(?:video_)?queue_full\b/i.test(text)) {
+    return `上游繁忙或队列已满 (HTTP ${status})：请稍后重试`
+  }
+  if (status === 503) {
+    return `上游服务暂时不可用 (HTTP ${status})：请稍后重试`
+  }
+  return `AI 调用失败 (HTTP ${status})：${text.slice(0, 200)}`
+}
+
 // ── AI 调用自动重试（429/5xx/网络抖动 → 指数退避 2s→8s→20s）──
 
 const AI_RETRY_DELAYS_MS = [2000, 8000, 20000]
@@ -628,25 +651,7 @@ export const aiClient = {
       if (!res.ok) {
         const text = await res.text().catch(() => 'Unknown error')
 
-        // Provide user-friendly error messages based on status code
-        let friendlyError: string
-        if (res.status === 401 || res.status === 403) {
-          friendlyError = `AI 供应商认证失败 (HTTP ${res.status})：请检查 API Key 是否正确配置`
-        } else if (res.status === 404) {
-          const modelMatch = text.match(/model[^"]*"?([^"]+)"?/i)
-          const modelName = modelMatch ? modelMatch[1] : '当前模型'
-          friendlyError = `模型不可用 (HTTP 404)：${modelName} 可能已下线，请在设置中切换其他模型`
-        } else if (res.status === 410) {
-          const eolMatch = text.match(/model['"]?\s*['"]?([^'"]+)['"]?.*?(\d{4}-\d{2}-\d{2})/i)
-          const modelName = eolMatch ? eolMatch[1] : '当前模型'
-          friendlyError = `模型已下线 (HTTP 410)：${modelName} 已停止服务，请在设置中切换其他模型`
-        } else if (res.status === 429) {
-          friendlyError = `请求频率超限 (HTTP 429)：请稍后重试或联系供应商提升配额`
-        } else if (res.status >= 500) {
-          friendlyError = `AI 供应商服务异常 (HTTP ${res.status})：请稍后重试`
-        } else {
-          friendlyError = `AI 调用失败 (HTTP ${res.status})：${text.slice(0, 200)}`
-        }
+        const friendlyError = friendlyUpstreamError(res.status, text)
 
         console.error(`[aiClient.chatCompletion] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: options?.model || provider.model })
         throw new Error(friendlyError)
@@ -785,7 +790,7 @@ export const aiClient = {
 
       if (!res.ok) {
         const text = await res.text().catch(() => 'Unknown error')
-        throw new Error(`图片生成API错误 (${res.status}): ${text.slice(0, 300)}`)
+        throw new Error(friendlyUpstreamError(res.status, text))
       }
 
       const result = await res.json()
@@ -1083,7 +1088,7 @@ export const aiClient = {
 
         if (!res.ok) {
           const text = await res.text().catch(() => 'Unknown error')
-          throw new Error(`视频生成API错误 (${res.status}): ${text.slice(0, 300)}`)
+          throw new Error(friendlyUpstreamError(res.status, text))
         }
 
         const result = await res.json()
@@ -1180,7 +1185,7 @@ export const aiClient = {
         )
         if (!response.ok) {
           const errText = await response.text().catch(() => 'Unknown error')
-          throw new Error(`TTS API错误 (${response.status}): ${errText.slice(0, 300)}`)
+          throw new Error(friendlyUpstreamError(response.status, errText))
         }
         // The SDK returns the raw Response — convert to data URL
         const contentType = response.headers.get('content-type') || 'audio/mpeg'
@@ -1226,7 +1231,7 @@ export const aiClient = {
 
       if (!res.ok) {
         const errText = await res.text().catch(() => 'Unknown error')
-        throw new Error(`TTS API错误 (${res.status}): ${errText.slice(0, 300)}`)
+        throw new Error(friendlyUpstreamError(res.status, errText))
       }
 
       // Try JSON first, then binary
@@ -1290,7 +1295,7 @@ export const aiClient = {
           const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
           if (!res.ok) {
             const text = await res.text().catch(() => '')
-            throw new Error(`TTS API error (${res.status}): ${text.slice(0, 200)}`)
+            throw new Error(friendlyUpstreamError(res.status, text))
           }
           const contentType = res.headers.get('content-type') || ''
           let preview = ''
@@ -1345,7 +1350,7 @@ export const aiClient = {
         const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
         if (!res.ok) {
           const text = await res.text().catch(() => '')
-          throw new Error(`TTS API error (${res.status}): ${text.slice(0, 200)}`)
+          throw new Error(friendlyUpstreamError(res.status, text))
         }
         const contentType = res.headers.get('content-type') || ''
         let preview = ''
