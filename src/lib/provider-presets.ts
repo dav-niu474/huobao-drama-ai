@@ -207,6 +207,20 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
       ],
     },
     {
+      provider: 'agnes',
+      name: 'Agnes AI',
+      defaultBaseUrl: 'https://apihub.agnes-ai.com/v1',
+      defaultModel: 'agnes-2.5-flash',
+      description: 'Agnes AI — Flash 系列免费可用，OpenAI 兼容接口，支持工具调用与流式输出',
+      envKey: 'AGNES_API_KEY',
+      availableModels: [
+        { id: 'agnes-2.5-flash', name: 'Agnes 2.5 Flash', tags: ['免费', '推荐', '快速'] },
+        { id: 'agnes-3.0-flash', name: 'Agnes 3.0 Flash', tags: ['免费', '最新', '快速'] },
+        { id: 'agnes-2.5-pro', name: 'Agnes 2.5 Pro', tags: ['付费', '推理'] },
+        { id: 'agnes-3.0-pro', name: 'Agnes 3.0 Pro', tags: ['付费', '最新'] },
+      ],
+    },
+    {
       provider: 'custom',
       name: '自定义 OpenAI 兼容',
       defaultBaseUrl: '',
