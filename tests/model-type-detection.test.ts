@@ -4,6 +4,13 @@ import { getTypeTagColor, inferModelType, inferModelTypes, mediaTypeToCategory }
 describe('model type detection', () => {
   it('detects video models case-insensitively', () => expect(inferModelType('Sora-2').mediaType).toBe('video'))
   it('detects image models', () => expect(inferModelType('stable-diffusion-xl').endpoint).toBe('image-generation'))
+  it('detects Agnes model families', () => {
+    expect(inferModelType('agnes-image-2.5-flash').mediaType).toBe('image')
+    expect(inferModelType('agnes-video-3.0-preview').mediaType).toBe('video')
+    for (const model of ['agnes-2.5-flash', 'agnes-3.0-flash', 'agnes-2.5-pro']) {
+      expect(inferModelType(model).mediaType).toBe('text')
+    }
+  })
   it('detects audio models', () => expect(inferModelType('CosyVoice').label).toBe('TTS'))
   it('defaults unknown and empty IDs to text', () => {
     expect(inferModelType('custom-model')).toEqual({ mediaType: 'text', endpoint: 'openai-chat', label: 'TEXT' })

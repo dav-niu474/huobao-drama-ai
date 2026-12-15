@@ -696,6 +696,9 @@ export const aiClient = {
         ]
 
     const response = await this.chatCompletion(finalMessages, {
+      // Structured JSON outputs (storyboards, extraction) are long;
+      // the 4096 default truncates them mid-JSON and parsing fails.
+      max_tokens: 16384,
       ...options,
       temperature: options?.temperature ?? 0.3,
     })
