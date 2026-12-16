@@ -31,6 +31,24 @@ export async function GET() {
       },
     });
 
+    const dramaIds = dramas.map((d) => d.id);
+    const [episodes, storyboards, costs] = dramaIds.length
+      ? await Promise.all([
+          db.episode.findMany({ where: { dramaId: { in: dramaIds } }, select: { dramaId: true, scriptStatus: true, videoUrl: true, duration: true } }),
+          db.storyboard.findMany({ where: { episode: { dramaId: { in: dramaIds } } }, select: { episode: { select: { dramaId: true } }, firstFrameUrl: true, videoUrl: true, composedUrl: true } }),
+          db.generationCost.groupBy({ by: ['dramaId'], where: { dramaId: { in: dramaIds } }, _sum: { credits: true } }),
+        ])
+      : [[], [], []] as const;
+    const progressByDrama = new Map<string, { scriptedEpisodes: number; episodesWithVideo: number; totalDuration: number; storyboards: number; shotsWithImage: number; shotsWithVideo: number; shotsComposed: number; costCredits: number }>();
+    const ensure = (id: string) => {
+      let p = progressByDrama.get(id);
+      if (!p) { p = { scriptedEpisodes: 0, episodesWithVideo: 0, totalDuration: 0, storyboards: 0, shotsWithImage: 0, shotsWithVideo: 0, shotsComposed: 0, costCredits: 0 }; progressByDrama.set(id, p); }
+      return p;
+    };
+    for (const ep of episodes) { const p = ensure(ep.dramaId); if (ep.scriptStatus === 'completed') p.scriptedEpisodes++; if (ep.videoUrl) p.episodesWithVideo++; p.totalDuration += ep.duration || 0; }
+    for (const sb of storyboards) { const p = ensure(sb.episode.dramaId); p.storyboards++; if (sb.firstFrameUrl) p.shotsWithImage++; if (sb.videoUrl) p.shotsWithVideo++; if (sb.composedUrl) p.shotsComposed++; }
+    for (const c of costs) ensure(c.dramaId).costCredits = Math.round((c._sum.credits || 0) * 100) / 100;
+
     const result = dramas.map((d) => ({
       ...d,
       _count: {
@@ -38,6 +56,7 @@ export async function GET() {
         characters: d._count.characters,
         scenes: d._count.scenes,
       },
+      progress: progressByDrama.get(d.id) ?? { scriptedEpisodes: 0, episodesWithVideo: 0, totalDuration: 0, storyboards: 0, shotsWithImage: 0, shotsWithVideo: 0, shotsComposed: 0, costCredits: 0 },
     }));
 
     return NextResponse.json({ dramas: result });
