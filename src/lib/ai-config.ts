@@ -154,7 +154,7 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
 
   // Check if the provider is explicitly set as active in DB
   // Some providers (like z-ai-sdk) don't need an API key
-  const noKeyProviders: string[] = ['z-ai-sdk']
+  const noKeyProviders: string[] = ['z-ai-sdk', 'edge-tts']
 
   if (dbProvider) {
     // Use DB record if it's active — even if apiKey is empty
@@ -1158,8 +1158,31 @@ export const aiClient = {
     voiceStyle?: string
   ): Promise<string> {
     const provider = await getActiveProviderForUser('tts', userIdContext.getStore())
-    if (!provider) {
-      throw new Error('未配置语音合成供应商。请在设置中配置 API Key。')
+    const persistAudio = async (audioDataUrl: string) => {
+      await db.storyboard.update({ where: { id: storyboardId }, data: { ttsAudioUrl: audioDataUrl } })
+      return audioDataUrl
+    }
+    const fallbackToEdge = async (cause: unknown): Promise<string> => {
+      console.warn('[generateTts] falling back to Edge TTS:', cause instanceof Error ? cause.message : cause)
+      try {
+        const { synthesizeEdgeTts } = await import('@/lib/edge-tts')
+        return await persistAudio(await synthesizeEdgeTts(text, voiceId, voiceStyle))
+      } catch (fallbackError) {
+        const original = cause instanceof Error ? cause.message : String(cause)
+        const fallback = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+        throw new Error(`语音合成失败（原错误：${original}；Edge TTS 回退错误：${fallback}）`)
+      }
+    }
+    if (!provider) return fallbackToEdge(new Error('未配置语音合成供应商'))
+
+    if (provider.provider === 'edge-tts') {
+      try {
+        const { synthesizeEdgeTts } = await import('@/lib/edge-tts')
+        return await persistAudio(await synthesizeEdgeTts(text, voiceId || provider.model, voiceStyle))
+      } catch (error) {
+        await db.storyboard.update({ where: { id: storyboardId }, data: { ttsAudioUrl: null } })
+        throw error
+      }
     }
 
     // z-ai-sdk: use z-ai-web-dev-sdk for TTS (no API key required)
@@ -1199,12 +1222,8 @@ export const aiClient = {
         })
         return audioDataUrl
       } catch (err: any) {
-        await db.storyboard.update({
-          where: { id: storyboardId },
-          data: { ttsAudioUrl: null },
-        })
         console.error('[z-ai-sdk] TTS failed:', err.message)
-        throw new Error(`Z.ai 语音合成失败: ${err.message}`)
+        return fallbackToEdge(new Error(`Z.ai 语音合成失败: ${err.message}`))
       }
     }
 

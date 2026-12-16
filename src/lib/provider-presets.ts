@@ -472,6 +472,20 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
   ],
   tts: [
     {
+      provider: 'edge-tts',
+      name: 'Edge TTS（免费免 Key）',
+      defaultBaseUrl: '',
+      defaultModel: 'zh-CN-XiaoxiaoNeural',
+      description: 'Microsoft Edge 中文神经网络语音合成 — 免费免 Key',
+      envKey: '',
+      availableModels: [
+        { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓（女）', tags: ['推荐', '免费', '免Key'] },
+        { id: 'zh-CN-YunxiNeural', name: '云希（男）', tags: ['免费', '免Key'] },
+        { id: 'zh-CN-YunjianNeural', name: '云健（浑厚男）', tags: ['免费', '免Key'] },
+        { id: 'zh-CN-XiaoyiNeural', name: '晓伊（女）', tags: ['免费', '免Key'] },
+      ],
+    },
+    {
       provider: 'z-ai-sdk',
       name: 'Z.ai 内置语音合成（免 Key）',
       defaultBaseUrl: 'https://api.z.ai/api/paas/v4',
