@@ -107,12 +107,18 @@ export function EpisodeSplitDialog({
     }
   }, [open])
 
-  // 客户端章节识别（实时预览）
+  // 大文本输入时防抖章节识别，避免每次按键全量重算
+  const [debouncedText, setDebouncedText] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedText(novelText), 300)
+    return () => clearTimeout(timer)
+  }, [novelText])
   const chapters = useMemo(
-    () => (novelText.trim() ? splitChapters(novelText) : []),
-    [novelText]
+    () => (debouncedText.trim() ? splitChapters(debouncedText) : []),
+    [debouncedText]
   )
   const chapterCount = chapters.length
+  const analyzing = novelText.trim() !== debouncedText.trim() && novelText.trim().length > 0
 
   const isAuto = cpe === '0'
   // 自动模式：默认按每集 3 章；超过 72 章按每集 24 章估算
@@ -320,8 +326,11 @@ export function EpisodeSplitDialog({
           </Tabs>
 
           {/* 章节识别预览 */}
-          {novelText.trim() && chapterCount > 0 && (
+          {novelText.trim() && (chapterCount > 0 || analyzing) && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+              {analyzing && chapterCount === 0 ? (
+                <><Loader2 className="size-4 shrink-0 animate-spin text-primary" /><span className="text-sm font-medium">章节识别中…</span></>
+              ) : (<>
               <BookOpen className="size-4 shrink-0 text-primary" />
               <span className="text-sm font-medium">
                 识别到 {chapterCount} 个章节
@@ -342,6 +351,7 @@ export function EpisodeSplitDialog({
                   </Badge>
                 )}
               </div>
+              </>)}
             </div>
           )}
 

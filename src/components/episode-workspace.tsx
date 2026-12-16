@@ -18,6 +18,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   ArrowLeft,
   Loader2,
@@ -37,6 +38,7 @@ import {
   LayoutGrid,
   Clapperboard,
   Plus,
+  ListOrdered,
 } from 'lucide-react'
 import { UserMenu } from '@/components/user-menu'
 import { ResultDialog, EMPTY_RESULT_DIALOG, type ResultDialogState } from '@/components/episode/result-dialog'
@@ -70,6 +72,8 @@ interface FailedBatchItem {
 }
 
 type BatchKind = 'images' | 'videos' | 'tts' | 'compose' | 'charImages' | 'sceneImages'
+type PendingNav = { type: 'episode'; id: string } | { type: 'project' } | { type: 'split' }
+const EP_RENDER_LIMIT = 80
 
 // ── Main tab definition (剧本 / 设定 / 分镜 / 短片) ──────────
 
@@ -113,6 +117,13 @@ export function EpisodeWorkspace() {
   const [splitOpen, setSplitOpen] = useState(false)
   const [rawContent, setRawContent] = useState('')
   const [scriptContent, setScriptContent] = useState('')
+  const loadedContentRef = useRef({ raw: '', script: '' })
+  const liveContentRef = useRef({ raw: '', script: '' })
+  liveContentRef.current = { raw: rawContent, script: scriptContent }
+  const loadedEpisodeIdRef = useRef<string | null>(null)
+  const [pendingNav, setPendingNav] = useState<PendingNav | null>(null)
+  const [epQuery, setEpQuery] = useState('')
+  const [renumbering, setRenumbering] = useState(false)
   const [characters, setCharacters] = useState<Character[]>([])
   const [scenes, setScenes] = useState<Scene[]>([])
   const [props, setProps] = useState<Prop[]>([])
@@ -320,8 +331,16 @@ export function EpisodeWorkspace() {
       const detail = await api.episodes.get(targetId)
       setCurrentEpisode(detail)
       // Sync local state from episode
-      setRawContent(detail.rawContent ?? '')
-      setScriptContent(detail.scriptContent ?? '')
+      const serverRaw = detail.rawContent ?? ''
+      const serverScript = detail.scriptContent ?? ''
+      const sameEpisode = loadedEpisodeIdRef.current === targetId
+      const localDirty = liveContentRef.current.raw !== loadedContentRef.current.raw || liveContentRef.current.script !== loadedContentRef.current.script
+      if (!(sameEpisode && localDirty && (liveContentRef.current.raw !== serverRaw || liveContentRef.current.script !== serverScript))) {
+        setRawContent(serverRaw)
+        setScriptContent(serverScript)
+        loadedContentRef.current = { raw: serverRaw, script: serverScript }
+      }
+      loadedEpisodeIdRef.current = targetId
       // Fetch characters & scenes & props + episodes list from drama
       if (selectedDramaId) {
         const dramaDetail = await api.dramas.get(selectedDramaId)
@@ -366,6 +385,8 @@ export function EpisodeWorkspace() {
             setRawContent('')
             setScriptContent('')
             setStoryboards([])
+            loadedContentRef.current = { raw: '', script: '' }
+            loadedEpisodeIdRef.current = null
             toast({
               title: '项目暂无剧集',
               description: '原集已被删除，可在「剧本」页导入小说重新开始',
@@ -565,6 +586,7 @@ export function EpisodeWorkspace() {
     setSaving(true)
     try {
       await api.episodes.update(selectedEpisodeId, { rawContent })
+      loadedContentRef.current = { ...loadedContentRef.current, raw: rawContent }
       toast({ title: '内容已保存' })
       fetchEpisode()
     } catch (err) {
@@ -581,6 +603,7 @@ export function EpisodeWorkspace() {
     setSaving(true)
     try {
       await api.episodes.update(selectedEpisodeId, { scriptContent })
+      loadedContentRef.current = { ...loadedContentRef.current, script: scriptContent }
       toast({ title: '剧本已保存' })
       fetchEpisode()
     } catch (err) {
@@ -616,15 +639,34 @@ export function EpisodeWorkspace() {
 
   // ── Episode switching (header selector) ────────────────────
 
+  const hasUnsavedChanges = rawContent !== loadedContentRef.current.raw || scriptContent !== loadedContentRef.current.script
+  const performNav = (nav: PendingNav) => {
+    if (nav.type === 'episode') { if (selectedDramaId) useAppStore.getState().navigateToEpisode(selectedDramaId, nav.id) }
+    else if (nav.type === 'project') { if (selectedDramaId) navigateToProject(selectedDramaId) }
+    else setSplitOpen(true)
+  }
+  const requestNav = (nav: PendingNav) => { if (hasUnsavedChanges) setPendingNav(nav); else performNav(nav) }
+  const handleSaveAndContinue = async () => {
+    if (!selectedEpisodeId) return
+    setSaving(true)
+    try {
+      await api.episodes.update(selectedEpisodeId, { rawContent, scriptContent })
+      loadedContentRef.current = { raw: rawContent, script: scriptContent }
+      const nav = pendingNav; setPendingNav(null); if (nav) performNav(nav)
+    } catch (err) { toast({ title: '保存失败', description: String(err), variant: 'destructive' }) }
+    finally { setSaving(false) }
+  }
+  const handleDiscardAndContinue = () => { const nav = pendingNav; setPendingNav(null); if (nav) performNav(nav) }
+  const handleRenumber = async () => {
+    if (!selectedDramaId) return
+    setRenumbering(true)
+    try { const res = await api.dramas.renumberEpisodes(selectedDramaId); toast({ title: '集号已整理', description: `共 ${res.total} 集，调整了 ${res.changed} 个编号` }); await fetchEpisode() }
+    catch (err) { toast({ title: '整理集号失败', description: String(err), variant: 'destructive' }) }
+    finally { setRenumbering(false) }
+  }
   const handleSwitchEpisode = async (episodeId: string) => {
     if (!selectedDramaId || episodeId === selectedEpisodeId) return
-    setSwitchingEpisode(true)
-    try {
-      const { navigateToEpisode } = useAppStore.getState()
-      navigateToEpisode(selectedDramaId, episodeId)
-    } finally {
-      setSwitchingEpisode(false)
-    }
+    requestNav({ type: 'episode', id: episodeId })
   }
 
   // ── 小说分集完成：刷新剧集并切到新第一集（顶栏弹窗与剧本页内嵌卡片共用）──
@@ -2289,6 +2331,11 @@ export function EpisodeWorkspace() {
   const dramaTitle = currentDrama?.title ?? '项目'
   const episodeTitle = episode?.title || (episode ? `第${episode.episodeNumber}集` : '集')
   const sortedEpisodes = [...dramaEpisodes].sort((a, b) => a.episodeNumber - b.episodeNumber)
+  const filteredEpisodes = epQuery.trim() ? sortedEpisodes.filter(ep => (ep.title || '').toLowerCase().includes(epQuery.trim().toLowerCase()) || String(ep.episodeNumber).includes(epQuery.trim())) : sortedEpisodes
+  const currentIndex = sortedEpisodes.findIndex(ep => ep.id === selectedEpisodeId)
+  const prevEpisode = currentIndex > 0 ? sortedEpisodes[currentIndex - 1] : null
+  const nextEpisode = currentIndex >= 0 && currentIndex < sortedEpisodes.length - 1 ? sortedEpisodes[currentIndex + 1] : null
+  const hasNumberingGaps = sortedEpisodes.some((ep, i) => ep.episodeNumber !== i + 1)
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-neutral-950 text-neutral-200">
@@ -2299,7 +2346,7 @@ export function EpisodeWorkspace() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => selectedDramaId && navigateToProject(selectedDramaId)}
+            onClick={() => selectedDramaId && requestNav({ type: 'project' })}
             className="text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900 -ml-2 gap-1"
           >
             <ArrowLeft className="size-4" />
@@ -2310,7 +2357,7 @@ export function EpisodeWorkspace() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setSplitOpen(true)}
+            onClick={() => requestNav({ type: 'split' })}
             disabled={!selectedDramaId}
             className="h-8 gap-1.5 text-neutral-400 hover:bg-neutral-900 hover:text-lime-300 -ml-1 shrink-0 px-2"
             title="从小说分集导入"
@@ -2319,8 +2366,9 @@ export function EpisodeWorkspace() {
             <span className="hidden lg:inline text-xs">从小说分集</span>
           </Button>
 
-          {/* 剧集选择器 */}
-          <DropdownMenu>
+          {/* 剧集选择器：上下集、搜索与整理集号 */}
+          <Button variant="ghost" size="sm" aria-label="上一集" disabled={!prevEpisode || switchingEpisode} onClick={() => prevEpisode && handleSwitchEpisode(prevEpisode.id)}><ChevronLeft className="size-4" /></Button>
+          <DropdownMenu onOpenChange={open => { if (!open) setEpQuery('') }}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
@@ -2339,8 +2387,9 @@ export function EpisodeWorkspace() {
                 <ChevronDown className="size-3.5 text-neutral-500 shrink-0" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto bg-neutral-900 border-neutral-800">
-              {sortedEpisodes.map((ep) => (
+            <DropdownMenuContent align="start" className="w-72 max-h-96 overflow-y-auto bg-neutral-900 border-neutral-800">
+              <div className="sticky top-0 z-10 bg-neutral-900 p-1.5" onKeyDown={e => e.stopPropagation()}><input value={epQuery} onChange={e => setEpQuery(e.target.value)} placeholder="搜索集号或标题…" aria-label="搜索剧集" className="h-8 w-full rounded-md border border-neutral-800 bg-neutral-950 px-2.5 text-xs text-neutral-200" /></div>
+              {filteredEpisodes.slice(0, EP_RENDER_LIMIT).map((ep) => (
                 <DropdownMenuItem
                   key={ep.id}
                   onClick={() => handleSwitchEpisode(ep.id)}
@@ -2360,13 +2409,14 @@ export function EpisodeWorkspace() {
                   )}
                 </DropdownMenuItem>
               ))}
+              {filteredEpisodes.length > EP_RENDER_LIMIT && <div className="px-3 py-2 text-center text-xs text-neutral-500">已显示前 {EP_RENDER_LIMIT} 集，请输入关键词缩小范围</div>}
               {sortedEpisodes.length === 0 && (
                 <div className="px-3 py-3 text-center">
                   <p className="mb-2 text-xs text-neutral-500">暂无剧集，从小说导入创建</p>
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setSplitOpen(true)}
+                    onClick={() => requestNav({ type: 'split' })}
                     disabled={!selectedDramaId}
                     className="h-7 gap-1 border-neutral-800 bg-transparent text-xs text-lime-300 hover:bg-neutral-800 hover:text-lime-200"
                   >
@@ -2375,8 +2425,11 @@ export function EpisodeWorkspace() {
                   </Button>
                 </div>
               )}
+              {filteredEpisodes.length === 0 && sortedEpisodes.length > 0 && <div className="px-3 py-3 text-center text-xs text-neutral-500">没有匹配的剧集</div>}
+              {hasNumberingGaps && sortedEpisodes.length > 0 && <DropdownMenuItem disabled={renumbering} onClick={() => void handleRenumber()} className="text-amber-400">{renumbering ? <Loader2 className="size-3.5 animate-spin" /> : <ListOrdered className="size-3.5" />}整理集号为连续 1..{sortedEpisodes.length}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button variant="ghost" size="sm" aria-label="下一集" disabled={!nextEpisode || switchingEpisode} onClick={() => nextEpisode && handleSwitchEpisode(nextEpisode.id)}><ChevronRight className="size-4" /></Button>
 
           {/* 中央 Tab 组：剧本 — 设定 — 分镜 — 短片（移动端换行居中） */}
           <div className="order-last w-full basis-full sm:order-none sm:w-auto sm:basis-auto sm:flex-1 flex items-center justify-center min-w-0 overflow-x-auto">
@@ -2495,6 +2548,11 @@ export function EpisodeWorkspace() {
       </div>
 
       <ResultDialog state={resultDialog} onClose={() => setResultDialog(EMPTY_RESULT_DIALOG)} />
+      <Dialog open={pendingNav !== null} onOpenChange={open => { if (!open) setPendingNav(null) }}>
+        <DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>有未保存的修改</DialogTitle><DialogDescription>当前集的剧本或小说内容尚未保存。继续操作将丢失这些修改，可选择先保存。</DialogDescription></DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-1"><Button variant="ghost" onClick={() => setPendingNav(null)}>取消</Button><Button variant="outline" onClick={handleDiscardAndContinue}>放弃修改</Button><Button onClick={handleSaveAndContinue} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />}保存并继续</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── 从小说分集弹窗（顶栏入口 / 下拉空态入口） ─────────── */}
       {selectedDramaId && (

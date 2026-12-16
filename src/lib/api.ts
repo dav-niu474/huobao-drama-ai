@@ -276,6 +276,11 @@ export const api = {
         }>
       }>(`/api/dramas/${dramaId}/script-status`),
 
+    renumberEpisodes: (dramaId: string) =>
+      request<{ success: boolean; total: number; changed: number }>(
+        `/api/dramas/${dramaId}/renumber-episodes`, { method: 'POST' }
+      ),
+
     // ---- Asset Extraction + Style Polishing (v0.8 PR-D) ----
     extractAssets: (dramaId: string, episodeIds?: string[]) =>
       request<{ characters: number; scenes: number; props: number; dramaId: string }>(
