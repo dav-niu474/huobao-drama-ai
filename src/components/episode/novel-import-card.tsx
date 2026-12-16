@@ -8,7 +8,7 @@
 // 用户随后可直接在同一页面点击「生成剧本」，无需跳转项目详情页。
 // ============================================================
 
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   BookOpen,
   FileText,
@@ -83,12 +83,18 @@ export function NovelImportCard({ dramaId, onDone }: NovelImportCardProps) {
   const [cpe, setCpe] = useState('0') // 0 = 自动
   const [submitting, setSubmitting] = useState(false)
 
-  // 客户端章节识别（实时预览）
+  // 大文本输入时防抖章节识别，避免每次按键全量重算
+  const [debouncedText, setDebouncedText] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedText(novelText), 300)
+    return () => clearTimeout(timer)
+  }, [novelText])
   const chapters = useMemo(
-    () => (novelText.trim() ? splitChapters(novelText) : []),
-    [novelText]
+    () => (debouncedText.trim() ? splitChapters(debouncedText) : []),
+    [debouncedText]
   )
   const chapterCount = chapters.length
+  const analyzing = novelText.trim() !== debouncedText.trim() && novelText.trim().length > 0
 
   const isAuto = cpe === '0'
   // 自动模式：默认按每集 3 章；超过 72 章按每集 24 章估算
@@ -294,8 +300,11 @@ export function NovelImportCard({ dramaId, onDone }: NovelImportCardProps) {
       </Tabs>
 
       {/* 章节识别预览 */}
-      {novelText.trim() && chapterCount > 0 && (
+      {novelText.trim() && (chapterCount > 0 || analyzing) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-2">
+          {analyzing && chapterCount === 0 ? (
+            <><Loader2 className="size-4 shrink-0 animate-spin text-lime-300" /><span className="text-sm font-medium text-neutral-200">章节识别中…</span></>
+          ) : (<>
           <BookOpen className="size-4 shrink-0 text-lime-300" />
           <span className="text-sm font-medium text-neutral-200">
             识别到 {chapterCount} 个章节
@@ -319,6 +328,7 @@ export function NovelImportCard({ dramaId, onDone }: NovelImportCardProps) {
               </Badge>
             )}
           </div>
+          </>)}
         </div>
       )}
 
