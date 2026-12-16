@@ -40,6 +40,8 @@
     "node_modules",
     "examples",
     "mini-services",
-    "scripts"
+    "scripts",
+    "packages",
+    "tests"
   ]
 }
