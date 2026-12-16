@@ -26,6 +26,8 @@ export interface Drama {
   createdAt: string
   updatedAt: string
   _count?: { episodes: number; characters: number; scenes: number }
+  /** Per-project production aggregates returned by GET /api/dramas. */
+  progress?: { scriptedEpisodes: number; episodesWithVideo: number; totalDuration: number; storyboards: number; shotsWithImage: number; shotsWithVideo: number; shotsComposed: number; costCredits: number }
 }
 
 export interface Prop {

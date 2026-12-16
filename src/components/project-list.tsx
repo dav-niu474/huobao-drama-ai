@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { useTranslations } from 'next-intl'
 import { useAppStore, type Drama } from '@/lib/store'
@@ -37,7 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Plus, Film, Users, MapPin, Clock, Trash2, Settings, Upload, Library, Store, Layers, ArrowRight, ArrowLeft, Check, Smartphone, Monitor } from 'lucide-react'
+import { Plus, Film, Users, MapPin, Clock, Trash2, Settings, Upload, Library, Store, Layers, ArrowRight, ArrowLeft, Check, Smartphone, Monitor, Search, Image as ImageIcon, Video, Clapperboard, Coins, X } from 'lucide-react'
 import { UserMenu } from '@/components/user-menu'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ScriptUploadDialog } from '@/components/script-upload-dialog'
@@ -101,6 +101,15 @@ function FilmStripSprockets() {
   )
 }
 
+function computeCardProgress(drama: Drama) {
+  const p = drama.progress
+  const epCount = drama._count?.episodes ?? 0
+  if (!p || (epCount === 0 && p.storyboards === 0)) return { overallPercent: 0, scriptPct: 0, footagePct: 0 }
+  const scriptPct = epCount > 0 ? p.scriptedEpisodes / epCount : 0
+  const footagePct = p.storyboards > 0 ? (p.shotsWithImage + p.shotsWithVideo + p.shotsComposed) / (p.storyboards * 3) : 0
+  return { overallPercent: Math.min(100, Math.round(((scriptPct + footagePct) / 2) * 100)), scriptPct: Math.round(scriptPct * 100), footagePct: Math.round(footagePct * 100) }
+}
+
 // ── project card ─────────────────────────────────────────────
 
 function ProjectCard({
@@ -121,8 +130,9 @@ function ProjectCard({
   const charCount = drama._count?.characters ?? 0
   const sceneCount = drama._count?.scenes ?? 0
   const epCount = drama._count?.episodes ?? 0
-  const totalEps = drama.totalEpisodes || 0
-  const progressPercent = totalEps > 0 ? Math.round((epCount / totalEps) * 100) : 0
+  const p = drama.progress
+  const { overallPercent, scriptPct } = computeCardProgress(drama)
+  const hasProgressData = !!p && (epCount > 0 || p.storyboards > 0)
 
   return (
     <motion.div
@@ -141,14 +151,15 @@ function ProjectCard({
             {drama.title}
           </h3>
 
-          {/* Tags */}
-          <div className="flex flex-wrap gap-1.5">
+          {/* Tags and generation cost */}
+          <div className="flex flex-wrap gap-1.5 items-center">
             <Badge variant="secondary" className="text-[11px] px-2 py-0">
               {drama.genre}
             </Badge>
             <Badge variant="outline" className="text-[11px] px-2 py-0">
               {getStyleLabel(drama.style, tp)}
             </Badge>
+            {p && p.costCredits > 0 && <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-0.5 text-amber-600 border-amber-500/30 bg-amber-500/5 ml-auto"><Coins className="size-2.5" />{p.costCredits}</Badge>}
           </div>
 
           {/* Meta */}
@@ -164,13 +175,16 @@ function ProjectCard({
             </span>
           </div>
 
-          {/* Progress */}
-          {totalEps > 0 && (
-            <div className="space-y-1">
-              <Progress value={progressPercent} className="h-1.5" />
-              <p className="text-[10px] text-muted-foreground text-right">
-                {tp('percentComplete', { percent: progressPercent })}
-              </p>
+          {/* Production progress from episode and shot aggregates */}
+          {hasProgressData && (
+            <div className="space-y-1.5">
+              <Progress value={overallPercent} className="h-1.5" />
+              <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                <span className={scriptPct === 100 ? 'text-emerald-600 font-medium' : ''}>{tp('scriptDone', { done: p?.scriptedEpisodes ?? 0, total: epCount })}</span>
+                {p && p.storyboards > 0 && <span><ImageIcon className="size-2.5 inline" /> {p.shotsWithImage} <Video className="size-2.5 inline ml-1" /> {p.shotsWithVideo} <Clapperboard className="size-2.5 inline ml-1" /> {p.shotsComposed}</span>}
+                <span className="shrink-0">{tp('percentComplete', { percent: overallPercent })}</span>
+              </div>
+              {p && p.episodesWithVideo > 0 && <p className="text-[10px] text-emerald-600/80">{tp('episodesWithVideo', { count: p.episodesWithVideo })}</p>}
             </div>
           )}
 
@@ -234,6 +248,20 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
   // delete dialog
   const [deleteTarget, setDeleteTarget] = useState<Drama | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [genreFilter, setGenreFilter] = useState('all')
+  const [sortBy, setSortBy] = useState<'updatedAt' | 'createdAt' | 'progress' | 'cost'>('updatedAt')
+  const genreOptions = useMemo<string[]>(() => Array.from(new Set(dramas.map((d) => d.genre).filter(Boolean))), [dramas])
+  const visibleDramas = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = dramas.filter((d) => (!q || d.title.toLowerCase().includes(q) || (d.description || '').toLowerCase().includes(q)) && (genreFilter === 'all' || d.genre === genreFilter))
+    return [...list].sort((a, b) => {
+      if (sortBy === 'createdAt') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      if (sortBy === 'progress') return computeCardProgress(b).overallPercent - computeCardProgress(a).overallPercent
+      if (sortBy === 'cost') return (b.progress?.costCredits ?? 0) - (a.progress?.costCredits ?? 0)
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    })
+  }, [dramas, searchQuery, genreFilter, sortBy])
 
   // fetch dramas
   const fetchDramas = useCallback(async () => {
@@ -451,9 +479,19 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
             </Card>
           </div>
         ) : (
-          /* Project grid */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {dramas.map((drama) => (
+          <>
+          <div className="flex items-center gap-2 flex-wrap mb-5">
+            <div className="relative flex-1 min-w-48 max-w-xs">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={tp('searchPlaceholder')} className="h-8 pl-8 pr-7 text-xs bg-background" />
+              {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Clear search"><X className="size-3.5" /></button>}
+            </div>
+            <Select value={genreFilter} onValueChange={setGenreFilter}><SelectTrigger className="h-8 w-32 text-xs"><SelectValue placeholder={tp('allGenres')} /></SelectTrigger><SelectContent><SelectItem value="all" className="text-xs">{tp('allGenres')}</SelectItem>{genreOptions.map((g) => <SelectItem key={g} value={g} className="text-xs">{g}</SelectItem>)}</SelectContent></Select>
+            <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}><SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder={tp('sortBy')} /></SelectTrigger><SelectContent><SelectItem value="updatedAt">{tp('sortUpdatedAt')}</SelectItem><SelectItem value="createdAt">{tp('sortCreatedAt')}</SelectItem><SelectItem value="progress">{tp('sortProgress')}</SelectItem><SelectItem value="cost">{tp('sortCost')}</SelectItem></SelectContent></Select>
+            {(searchQuery || genreFilter !== 'all') && <span className="text-[11px] text-muted-foreground">{visibleDramas.length} / {dramas.length}</span>}
+          </div>
+          {visibleDramas.length === 0 ? <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground"><Search className="size-8 opacity-30" /><p className="text-sm">{tp('noResults')}</p><Button variant="outline" size="sm" onClick={() => { setSearchQuery(''); setGenreFilter('all') }}>{tp('allGenres')}</Button></div> : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            {visibleDramas.map((drama) => (
               <ProjectCard
                 key={drama.id}
                 drama={drama}
@@ -479,7 +517,8 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </div>}
+          </>
         )}
       </main>
 
