@@ -144,6 +144,38 @@ export function AssetWorkbench() {
   const [addType, setAddType] = useState<AssetType>('character')
   const [addName, setAddName] = useState('')
   const [addDescription, setAddDescription] = useState('')
+  const [showHireDialog, setShowHireDialog] = useState(false)
+  const [readyActors, setReadyActors] = useState<Awaited<ReturnType<typeof api.actors.ready>>>([])
+  const [selectedActorId, setSelectedActorId] = useState('')
+  const [hireRoleName, setHireRoleName] = useState('')
+  const [hireRole, setHireRole] = useState('配角')
+  const [loadingActors, setLoadingActors] = useState(false)
+  const [hiringActor, setHiringActor] = useState(false)
+
+  const openHireDialog = async () => {
+    setShowHireDialog(true)
+    setLoadingActors(true)
+    try {
+      const actors = await api.actors.ready()
+      setReadyActors(actors)
+      setSelectedActorId(actors[0]?.id ?? '')
+    } catch (err) {
+      toast({ title: '演员列表加载失败', description: err instanceof Error ? err.message : String(err), variant: 'destructive' })
+    } finally { setLoadingActors(false) }
+  }
+
+  const hireActor = async () => {
+    if (!selectedDramaId || !selectedActorId) return
+    setHiringActor(true)
+    try {
+      await api.actors.hire(selectedDramaId, { actorId: selectedActorId, roleName: hireRoleName.trim() || undefined, role: hireRole })
+      toast({ title: '演员已雇佣' })
+      setShowHireDialog(false)
+      await loadDrama()
+    } catch (err) {
+      toast({ title: '雇佣失败', description: err instanceof Error ? err.message : String(err), variant: 'destructive' })
+    } finally { setHiringActor(false) }
+  }
 
   // ── Data Loading ──
   const loadDrama = useCallback(async () => {
@@ -951,6 +983,9 @@ export function AssetWorkbench() {
               <Plus className="size-3" />
               手动添加
             </Button>
+            <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={openHireDialog}>
+              <Users className="size-3" />雇佣演员
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -1145,6 +1180,28 @@ export function AssetWorkbench() {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showHireDialog} onOpenChange={setShowHireDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>雇佣演员</DialogTitle></DialogHeader>
+          {loadingActors ? <div className="py-8 text-center text-sm text-muted-foreground">加载演员中...</div> : readyActors.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">暂无可雇佣演员，请先去资产库建模。</div>
+          ) : <div className="space-y-4">
+            <ScrollArea className="max-h-64"><div className="space-y-2 pr-3">{readyActors.map((actor) => {
+              const image = actor.imageUrl || actor.portraitUrl
+              const completeness = actor.completeness ?? actor.completenessScore
+              return <button key={actor.id} type="button" onClick={() => setSelectedActorId(actor.id)} className={`w-full flex items-center gap-3 rounded-md border p-2 text-left ${selectedActorId === actor.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
+                {image ? <img src={image} alt="" className="size-12 rounded object-cover" /> : <div className="size-12 rounded bg-muted flex items-center justify-center"><Users className="size-5" /></div>}
+                <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{actor.name}</span><span className="block truncate text-xs text-muted-foreground">{actor.temperament || actor.personality || '气质未填写'}</span><span className="text-xs text-muted-foreground">完整度：{completeness == null ? '—' : `${completeness}%`}</span></span>
+                {selectedActorId === actor.id && <Check className="size-4 text-primary" />}
+              </button>
+            })}</div></ScrollArea>
+            <Input placeholder="角色名（可选）" value={hireRoleName} onChange={(e) => setHireRoleName(e.target.value)} />
+            <Select value={hireRole} onValueChange={setHireRole}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="主角">主角</SelectItem><SelectItem value="配角">配角</SelectItem><SelectItem value="反派">反派</SelectItem><SelectItem value="群众">群众</SelectItem></SelectContent></Select>
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setShowHireDialog(false)}>取消</Button><Button disabled={!selectedActorId || loadingActors || hiringActor} onClick={hireActor}>{hiringActor ? '雇佣中...' : '确认雇佣'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
