@@ -339,7 +339,7 @@ export function ExtractPanel({
   // and the error only survived as a transient toast).
   const extractorError = agentExec.errors['extractor'] ?? null
   const extractorRunning = agentExec.isRunning('extractor')
-  if (isExtracting || aiLoading || extractorRunning || extractorError) {
+  if (isExtracting || aiLoading || extractorRunning || extractorError || (agentExec.logs['extractor']?.length ?? 0) > 0) {
     const extractorFailed = !!extractorError && !extractorRunning && !aiLoading
     return (
       <div className="flex-1 p-6 overflow-y-auto">
@@ -351,6 +351,7 @@ export function ExtractPanel({
           resultText={agentExec.resultTexts['extractor']}
           duration={agentExec.durations['extractor']}
           error={extractorError}
+          lastExecutedAt={agentExec.lastExecutedAt['extractor']}
         />
         {extractorFailed && (
           <div className="mt-4 flex items-center justify-center gap-3">

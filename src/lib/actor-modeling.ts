@@ -68,3 +68,23 @@ export function actorToCharacterData(actor: ActorLike, roleName: string, role: s
     styleLock: Boolean(a.styleLock), visualFingerprint: typeof a.visualFingerprint === 'string' ? a.visualFingerprint : JSON.stringify(a.visualFingerprint || {}),
   }
 }
+
+/** Return the actor's front portrait as the preferred consistency anchor. */
+export function actorAnchorImage(actor: ActorLike): string | undefined {
+  const parsed = parseActorModels(actor)
+  const images = Array.isArray(parsed.referenceImages) ? parsed.referenceImages : []
+  const front = images.find((image: any) => image?.label === '正面' && typeof image.url === 'string' && image.url.trim())
+  const first = images.find((image: any) => typeof image?.url === 'string' && image.url.trim())
+  return front?.url || first?.url || undefined
+}
+
+/** Stable unsigned 32-bit seed for a drama/character pair. */
+export function deriveConsistencySeed(dramaId: string, characterId: string): number {
+  const input = `${dramaId}:${characterId}`
+  let hash = 2166136261
+  for (let index = 0; index < input.length; index++) {
+    hash ^= input.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}

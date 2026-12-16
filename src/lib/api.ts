@@ -703,6 +703,7 @@ export const api = {
 
   actors: {
     ready: () => request<{ actors: Array<{ id: string; name: string; temperament?: string; personality?: string; completeness?: number; completenessScore?: number; imageUrl?: string | null; portraitUrl?: string | null }> }>('/api/actors?status=ready').then((r) => r.actors),
+    generatePortraits: (id: string, shotTypes?: string[]) => request<{ results: Array<{ shotType: string; imageUrl?: string; error?: string }>; actor: any }>(`/api/actors/${id}/generate-portraits`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shotTypes }) }),
     hire: (dramaId: string, data: { actorId: string; roleName?: string; role?: string }) =>
       request<{ character: Character }>(`/api/dramas/${dramaId}/hire-actor`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),

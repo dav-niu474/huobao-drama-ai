@@ -216,7 +216,7 @@ export function EpisodeWorkspace() {
   const [generatingSample, setGeneratingSample] = useState<string | null>(null)
 
   // Agent execution hook — manages SSE streaming with rich log rendering
-  const agentExec = useAgentExecution()
+  const agentExec = useAgentExecution(selectedEpisodeId ?? undefined)
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null)
   // 批量取消 + 最近一次批量失败记录（用于失败详情弹窗的一键重试）
   const batchAbortRef = useRef<AbortController | null>(null)
@@ -410,22 +410,6 @@ export function EpisodeWorkspace() {
   useEffect(() => {
     fetchEpisode()
   }, [fetchEpisode])
-
-  // ── Auto-extract: if scriptContent exists but no characters/scenes have
-  //    been extracted yet, kick off the extractor agent automatically so the
-  //    user doesn't have to click "提取" manually after the workshop hands off.
-  //    The existing "提取完成" toast inside handleExtract will surface the result.
-  const autoExtractTriggeredRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!currentEpisode?.scriptContent?.trim()) return
-    if (autoExtractTriggeredRef.current === currentEpisode.id) return // only once per episode
-    // Skip if extractor already running OR characters/scenes already present
-    if (characters.length > 0 || scenes.length > 0) return
-    if (aiLoading || agentExec.isRunning('extractor')) return
-    autoExtractTriggeredRef.current = currentEpisode.id
-    // Fire-and-forget — handleExtract has its own error handling/toast
-    void handleExtract()
-  }, [currentEpisode?.id, currentEpisode?.scriptContent])
 
   // ── Fetch pipeline status ────────────────────────────────────
 

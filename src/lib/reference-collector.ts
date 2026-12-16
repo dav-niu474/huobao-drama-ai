@@ -11,7 +11,9 @@ import { db } from '@/lib/db'
 export interface CollectedReferences {
   characterImages: Array<{
     name: string
+    id?: string
     imageUrl: string
+    anchorImageUrl?: string
     description: string
     visualFingerprint?: string  // JSON string of extracted visual features
     styleLock?: boolean         // Whether this character has style lock enabled
@@ -23,6 +25,7 @@ export interface CollectedReferences {
     styleLock?: boolean         // Whether this scene has style lock enabled
   }>
   allImageUrls: string[]
+  warnings?: string[]
 }
 
 export interface VisualFingerprint {
@@ -49,7 +52,8 @@ export interface VisualFingerprint {
 export async function collectStoryboardReferences(
   episodeId: string,
   dialogueChar?: string,
-  sceneLocation?: string
+  sceneLocation?: string,
+  inSceneCharacterNames?: string[]
 ): Promise<CollectedReferences> {
   // 1. Find the episode and drama
   const episode = await db.episode.findUnique({
@@ -63,8 +67,29 @@ export async function collectStoryboardReferences(
   // 2. Collect character reference images
   const characterImages: CollectedReferences['characterImages'] = []
 
+  // An explicit cast list is authoritative: characters outside the shot are excluded.
+  if (inSceneCharacterNames) {
+    const names = new Set(inSceneCharacterNames.map((name) => name.trim()).filter(Boolean))
+    const inScene = await db.character.findMany({
+      where: { dramaId, name: { in: Array.from(names) } },
+      include: { appearances: { where: { appearanceIndex: 0 }, take: 1 } },
+    })
+    for (const char of inScene) {
+      const primaryAppearance = char.appearances[0]
+      const refUrl = char.styleLock && char.lockedReferenceImage
+        ? char.lockedReferenceImage
+        : (primaryAppearance?.imageUrl || char.imageUrl)
+      if (refUrl) characterImages.push({
+        id: char.id, name: char.name, imageUrl: refUrl, anchorImageUrl: refUrl,
+        description: primaryAppearance?.description || char.appearance,
+        visualFingerprint: char.visualFingerprint || undefined,
+        styleLock: char.styleLock || undefined,
+      })
+    }
+  }
+
   // If a specific character is mentioned in dialogue, prioritize their reference
-  if (dialogueChar) {
+  if (!inSceneCharacterNames && dialogueChar) {
     // Support alias matching (e.g., "顾娘子/顾盼之")
     const characters = await db.character.findMany({
       where: { dramaId, name: { contains: dialogueChar } },
@@ -80,8 +105,10 @@ export async function collectStoryboardReferences(
 
       if (refUrl) {
         characterImages.push({
+          id: char.id,
           name: char.name,
           imageUrl: refUrl,
+          anchorImageUrl: refUrl,
           description: primaryAppearance?.description || char.appearance,
           visualFingerprint: char.visualFingerprint || undefined,
           styleLock: char.styleLock || undefined,
@@ -91,7 +118,7 @@ export async function collectStoryboardReferences(
   }
 
   // If no specific character matched, collect ALL character references for this drama
-  if (characterImages.length === 0) {
+  if (!inSceneCharacterNames && characterImages.length === 0) {
     const allCharacters = await db.character.findMany({
       where: { dramaId },
       include: { appearances: { where: { appearanceIndex: 0 }, take: 1 } },
@@ -106,8 +133,10 @@ export async function collectStoryboardReferences(
 
       if (refUrl) {
         characterImages.push({
+          id: char.id,
           name: char.name,
           imageUrl: refUrl,
+          anchorImageUrl: refUrl,
           description: primaryAppearance?.description || char.appearance,
           visualFingerprint: char.visualFingerprint || undefined,
           styleLock: char.styleLock || undefined,
@@ -144,16 +173,17 @@ export async function collectStoryboardReferences(
   }
 
   // 4. Deduplicate and filter image URLs
-  const allImageUrls = Array.from(
-    new Set(
-      [
-        ...characterImages.map((c) => c.imageUrl),
-        ...sceneImages.map((s) => s.imageUrl),
-      ].filter((url): url is string => Boolean(url && url.trim()))
-    )
+  const orderedImages = orderReferenceImages(
+    characterImages.flatMap((character) => character.anchorImageUrl
+      ? [character.anchorImageUrl, character.imageUrl]
+      : [character.imageUrl]),
+    sceneImages.map((scene) => scene.imageUrl),
   )
+  const warnings = characterImages.some((character) => character.anchorImageUrl || character.imageUrl)
+    ? []
+    : ['No character anchor image is available for this storyboard frame.']
 
-  return { characterImages, sceneImages, allImageUrls }
+  return { characterImages, sceneImages, allImageUrls: orderedImages, warnings }
 }
 
 /**
@@ -205,71 +235,81 @@ export function buildEnhancedPrompt(
  * @param dramaStyle      Optional drama-level style template prefix
  * @returns Enhanced prompt with consistency instructions
  */
+export interface StoryboardPromptParts {
+  characterAnchors: string[]
+  scene: string
+  action: string
+  camera: string
+}
+
+/** Build prompt sections in the required anchor → scene → action → camera order. */
+export function buildStoryboardConsistencyPrompt(parts: StoryboardPromptParts): string {
+  return [
+    parts.characterAnchors.length ? `APPEARANCE ANCHORS (preserve verbatim):\n${parts.characterAnchors.join('\n')}` : '',
+    parts.scene ? `SCENE: ${parts.scene}` : '',
+    parts.action ? `ACTION: ${parts.action}` : '',
+    parts.camera ? `CAMERA: ${parts.camera}` : '',
+  ].filter(Boolean).join('\n\n')
+}
+
+/** Keep only references belonging to characters explicitly present in a shot. */
+export function filterReferencesByCharacterWhitelist(
+  references: CollectedReferences,
+  characterIdsOrNames: string[],
+): CollectedReferences {
+  const allowed = new Set(characterIdsOrNames.map((value) => value.trim()).filter(Boolean))
+  const characterImages = references.characterImages.filter((character) =>
+    allowed.has(character.id || '') || allowed.has(character.name)
+  )
+  const allImageUrls = orderReferenceImages(
+    characterImages.flatMap((character) => character.anchorImageUrl
+      ? [character.anchorImageUrl, character.imageUrl]
+      : [character.imageUrl]),
+    references.sceneImages.map((scene) => scene.imageUrl),
+  )
+  return {
+    ...references,
+    characterImages,
+    allImageUrls,
+    warnings: characterImages.some((character) => character.anchorImageUrl || character.imageUrl)
+      ? (references.warnings || []).filter((warning) => !warning.includes('No character anchor image'))
+      : [...(references.warnings || []).filter((warning) => !warning.includes('No character anchor image')),
+          'No character anchor image is available for this storyboard frame.'],
+  }
+}
+
+/** Put explicit character anchor images first, then remaining references; remove duplicate URLs. */
+export function orderReferenceImages(anchorImageUrls: string[], otherImageUrls: string[] = []): string[] {
+  return Array.from(new Set([...anchorImageUrls, ...otherImageUrls]
+    .map((url) => url.trim())
+    .filter(Boolean)))
+}
+
+/**
+ * Build consistency instructions without rewriting appearance anchors. The raw
+ * appearance and fingerprint text is copied directly into the prompt.
+ */
 export function buildConsistencyPrompt(
   basePrompt: string,
   references: CollectedReferences,
-  dramaStyle?: string
+  dramaStyle?: string,
 ): string {
-  const sections: string[] = []
-
-  // Drama-level style template
-  if (dramaStyle?.trim()) {
-    sections.push(`STYLE: ${dramaStyle.trim()}`)
-  }
-
-  // Character consistency instructions
-  const lockedChars = references.characterImages.filter(c => c.styleLock && c.visualFingerprint)
-  if (lockedChars.length > 0) {
-    const charInstructions = lockedChars.map(c => {
-      try {
-        const fp: VisualFingerprint = JSON.parse(c.visualFingerprint!)
-        const features = [
-          fp.hair, fp.eyes, fp.face, fp.skin, fp.build, fp.clothing, fp.distinctive
-        ].filter(Boolean).join(', ')
-        return `- ${c.name}: MUST have ${features || fp.overall || c.description}`
-      } catch {
-        return `- ${c.name}: MUST maintain appearance: ${c.description}`
-      }
-    }).join('\n')
-
-    sections.push(
-      'CHARACTER CONSISTENCY REQUIREMENT (DO NOT ALTER THESE FEATURES):\n' +
-      charInstructions
-    )
-  }
-
-  // Scene consistency instructions
-  const lockedScenes = references.sceneImages.filter(s => s.styleLock)
-  if (lockedScenes.length > 0) {
-    const sceneInstructions = lockedScenes.map(s =>
-      `- ${s.location}: MUST maintain visual style consistency`
-    ).join('\n')
-
-    sections.push(
-      'SCENE CONSISTENCY REQUIREMENT:\n' + sceneInstructions
-    )
-  }
-
-  // Fallback: add basic character/scene descriptions if no style locks
-  const unlockedChars = references.characterImages.filter(c => !c.styleLock)
-  if (unlockedChars.length > 0) {
-    const charDescs = unlockedChars
-      .map(c => `${c.name} (${c.description})`)
-      .join('; ')
-    sections.push(`Characters: [${charDescs}]`)
-  }
-
-  const unlockedScenes = references.sceneImages.filter(s => !s.styleLock)
-  if (unlockedScenes.length > 0) {
-    const sceneDescs = unlockedScenes
-      .map(s => `${s.location} (${s.description})`)
-      .join('; ')
-    sections.push(`Scene: [${sceneDescs}]`)
-  }
-
-  if (sections.length === 0) return basePrompt
-
-  return sections.join('\n\n') + '\n\n' + basePrompt
+  const anchorLines = references.characterImages.map((character) => {
+    const fingerprint = character.visualFingerprint
+    const appearance = character.description || ''
+    const anchor = [appearance, fingerprint].filter(Boolean).join('\n')
+    return anchor ? `- ${character.name}: ${anchor}` : ''
+  }).filter(Boolean)
+  const sceneLines = references.sceneImages.map((scene) =>
+    `- ${scene.location}: ${scene.description || 'preserve the selected scene reference'}`
+  )
+  const prefix = buildStoryboardConsistencyPrompt({
+    characterAnchors: anchorLines,
+    scene: [dramaStyle?.trim() ? `STYLE: ${dramaStyle.trim()}` : '', ...sceneLines].filter(Boolean).join('\n'),
+    action: basePrompt,
+    camera: '',
+  })
+  return prefix || basePrompt
 }
 
 /**

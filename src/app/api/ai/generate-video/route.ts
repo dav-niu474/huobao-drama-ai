@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
       // Handle async task — return taskId for client-side polling
       if (error instanceof Error && error.name === 'AsyncTaskError' && error.message.startsWith('ASYNC_TASK:')) {
         const taskId = error.message.replace('ASYNC_TASK:', '')
+        const generation = await db.videoGeneration.create({ data: { storyboardId, dramaId, provider: providerName, model: modelName, prompt: videoPrompt, referenceMode: frameUrl ? 'first_frame' : 'text_only', firstFrameUrl: frameUrl, duration: 5, aspectRatio: '9:16', inputSnapshot: JSON.stringify({ provider: providerName, model: modelName, prompt: videoPrompt, firstFrameUrl: frameUrl ?? null, duration: 5, aspectRatio: '9:16', storyboardUpdatedAt: storyboard.updatedAt.toISOString() }), taskId, status: 'processing', submitState: 'submitted', attemptCount: 1 } })
         // Record cost for async task
         if (dramaId) {
           try {
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           status: 'processing',
           taskId,
+          generationId: generation.id,
           category: 'video',
           storyboardId,
           message: '视频生成中，请稍后查询',

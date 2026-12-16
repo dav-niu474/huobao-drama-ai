@@ -1,42 +1,15 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Button } from '@/components/ui/button'
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible'
-import {
-  Loader2,
-  Check,
-  X,
-  ChevronDown,
-  ChevronRight,
-  Wrench,
-  Brain,
-  Sparkles,
-  AlertCircle,
-  Play,
-  FileText,
-  Clock,
-  Zap,
-  Eye,
-  RotateCcw,
-  ScrollText,
+  Loader2, Check, ChevronDown, ChevronRight, Wrench, Brain,
+  AlertCircle, Play, FileText, ArrowDown,
 } from 'lucide-react'
 import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from '@/components/ui/tooltip'
+  Collapsible, CollapsibleTrigger, CollapsibleContent,
+} from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
-
-// ── Types ──────────────────────────────────────────────────
+import { buildExecutionRows } from '@/lib/agent-execution-view'
 
 export interface AgentLogEntry {
   id: string
@@ -80,590 +53,272 @@ export interface AgentExecutionPanelProps {
   duration?: number
   /** Error message if any */
   error?: string | null
+  /** Timestamp of the most recently completed execution restored from storage. */
+  lastExecutedAt?: number
   /** Whether the panel is expanded by default */
   defaultExpanded?: boolean
 }
 
-// ── Entry visual mapping ──────────────────────────────────
-
-const ENTRY_BADGES: Record<
-  AgentLogEntry['type'],
-  { label: string; className: string } | null
-> = {
-  starting: { label: '启动', className: 'text-blue-600 dark:text-blue-300 bg-blue-500/[0.08] border-blue-500/25 dark:border-blue-400/30' },
-  thinking: { label: '思考', className: 'text-violet-600 dark:text-violet-300 bg-violet-500/[0.08] border-violet-500/25 dark:border-violet-400/30' },
-  text_stream: { label: '思考', className: 'text-violet-600 dark:text-violet-300 bg-violet-500/[0.08] border-violet-500/25 dark:border-violet-400/30' },
-  tool_call: { label: '工具', className: 'text-amber-600 dark:text-amber-300 bg-amber-500/[0.08] border-amber-500/25 dark:border-amber-400/30' },
-  tool_result: { label: '结果', className: 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/[0.08] border-emerald-500/25 dark:border-emerald-400/30' },
-  tool_error: { label: '错误', className: 'text-red-600 dark:text-red-300 bg-red-500/[0.08] border-red-500/25 dark:border-red-400/30' },
-  text_output: { label: '输出', className: 'text-sky-600 dark:text-sky-300 bg-sky-500/[0.08] border-sky-500/25 dark:border-sky-400/30' },
-  completed: { label: '完成', className: 'text-emerald-700 dark:text-emerald-200 bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 font-medium' },
-  error: { label: '失败', className: 'text-red-700 dark:text-red-200 bg-red-500/15 border-red-500/40 dark:border-red-400/40 font-medium' },
+const TOOL_DISPLAY_NAMES: Record<string, string> = {
+  read_episode_script: '读取剧本', save_script: '保存剧本',
+  read_script_for_extraction: '读取剧本（提取）',
+  read_existing_characters: '查看已有角色', read_existing_scenes: '查看已有场景',
+  save_characters: '保存角色', save_scenes: '保存场景',
+  read_storyboard_context: '读取分镜上下文', save_storyboards: '保存分镜',
+  update_storyboard: '更新分镜', get_characters: '获取角色列表',
+  list_available_voices: '浏览音色库', assign_voice: '分配音色',
+  read_characters: '读取角色', read_scenes: '读取场景', read_shots: '读取镜头',
+  generate_character_prompt: '生成角色提示词', generate_scene_prompt: '生成场景提示词',
+  generate_grid_prompt: '生成宫格提示词',
 }
-
-const NODE_BG: Record<AgentLogEntry['type'], string> = {
-  starting: 'bg-blue-500/10',
-  thinking: 'bg-violet-500/10',
-  text_stream: 'bg-violet-500/10',
-  tool_call: 'bg-amber-500/10',
-  tool_result: 'bg-emerald-500/10',
-  tool_error: 'bg-red-500/10',
-  text_output: 'bg-sky-500/10',
-  completed: 'bg-emerald-500/15',
-  error: 'bg-red-500/15',
-}
-
-function getEntryIcon(type: AgentLogEntry['type']) {
-  switch (type) {
-    case 'starting':
-      return <Play className="size-3.5 text-blue-500" />
-    case 'thinking':
-      return <Brain className="size-3.5 text-violet-500" />
-    case 'text_stream':
-      return <Brain className="size-3.5 text-violet-500" />
-    case 'tool_call':
-      return <Wrench className="size-3.5 text-amber-500" />
-    case 'tool_result':
-      return <Check className="size-3.5 text-emerald-500" />
-    case 'tool_error':
-      return <X className="size-3.5 text-red-500" />
-    case 'text_output':
-      return <FileText className="size-3.5 text-sky-500" />
-    case 'completed':
-      return <Sparkles className="size-3.5 text-emerald-500" />
-    case 'error':
-      return <AlertCircle className="size-3.5 text-red-500" />
-    default:
-      return <Zap className="size-3.5 text-muted-foreground" />
-  }
-}
-
-function getEntryBadge(type: AgentLogEntry['type']) {
-  const def = ENTRY_BADGES[type]
-  if (!def) return null
-  return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[10px] leading-4',
-        def.className
-      )}
-    >
-      {def.label}
-    </span>
-  )
-}
-
-// ── Tool argument formatter ───────────────────────────────
-
-function formatToolArgs(args: Record<string, unknown>): string {
-  try {
-    // For array arguments, show count instead of full content
-    const summarized: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(args)) {
-      if (Array.isArray(value)) {
-        summarized[key] = `[${value.length}项]`
-      } else if (typeof value === 'string' && value.length > 100) {
-        summarized[key] = value.slice(0, 100) + '...'
-      } else {
-        summarized[key] = value
-      }
-    }
-    return JSON.stringify(summarized, null, 2)
-  } catch {
-    return String(args)
-  }
-}
-
-function formatToolResult(result: unknown): string {
-  if (!result || typeof result !== 'object') return String(result)
-  try {
-    const str = JSON.stringify(result, null, 2)
-    // Truncate very long results
-    if (str.length > 500) {
-      return str.slice(0, 500) + '\n... (结果已截断)'
-    }
-    return str
-  } catch {
-    return String(result)
-  }
-}
-
-// ── Time formatter ────────────────────────────────────────
 
 function formatTime(ms: number): string {
-  if (ms < 1000) return `${ms}ms`
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`
-  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`
+  const value = Math.max(0, ms)
+  if (value < 1000) return Math.round(value) + 'ms'
+  if (value < 60000) return (value / 1000).toFixed(1) + 's'
+  const seconds = Math.floor(value / 1000)
+  return Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'
 }
 
-function formatTimestamp(ts: number, startTs: number): string {
-  const diff = ts - startTs
-  if (diff < 1000) return `+${diff}ms`
-  return `+${(diff / 1000).toFixed(1)}s`
+function oneLine(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 160 ? line.slice(0, 160) + '…' : line
 }
 
-/** When the step chip is rendered, strip the duplicated "步骤 N: " prefix from the message */
-function stripStepPrefix(message: string, stepNumber?: number): string {
-  if (!stepNumber) return message
-  return message
-    .replace(new RegExp(`^步骤\\s*${stepNumber}\\s*[:：]\\s*`), '')
-    .replace(new RegExp(`^Step\\s*${stepNumber}\\s*[:：]\\s*`, 'i'), '')
+function formatDetails(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === undefined) return '无返回内容'
+  try {
+    return JSON.stringify(value, null, 2) ?? String(value)
+  } catch {
+    return String(value)
+  }
 }
 
-// ── Tool name display mapping ─────────────────────────────
-
-const TOOL_DISPLAY_NAMES: Record<string, string> = {
-  read_episode_script: '📖 读取剧本',
-  save_script: '💾 保存剧本',
-  read_script_for_extraction: '📖 读取剧本(提取)',
-  read_existing_characters: '👥 查看已有角色',
-  read_existing_scenes: '🎬 查看已有场景',
-  save_characters: '💾 保存角色',
-  save_scenes: '💾 保存场景',
-  read_storyboard_context: '📋 读取分镜上下文',
-  save_storyboards: '💾 保存分镜',
-  update_storyboard: '✏️ 更新分镜',
-  get_characters: '👥 获取角色列表',
-  list_available_voices: '🔊 浏览音色库',
-  assign_voice: '🎤 分配音色',
-  read_characters: '👥 读取角色',
-  read_scenes: '🎬 读取场景',
-  read_shots: '🎞️ 读取镜头',
-  generate_character_prompt: '✨ 生成角色提示词',
-  generate_scene_prompt: '✨ 生成场景提示词',
-  generate_grid_prompt: '✨ 生成宫格提示词',
+function toolSummary(entry: AgentLogEntry): string {
+  if (entry.toolResult?.error) return entry.toolResult.error
+  // SSE already includes a short, human-readable result summary.
+  return entry.message.replace(/^工具\s+\S+\s+执行成功[:：]?\s*/, '') || '执行成功'
 }
 
-// ── Sub-component: Single Log Entry ──────────────────────
-
-function LogEntryItem({
-  entry,
-  startTimestamp,
-  isLast,
-  toolState,
-  pairedToolName,
-}: {
-  entry: AgentLogEntry
-  startTimestamp: number
-  isLast: boolean
-  toolState?: 'running' | 'success' | 'error'
-  pairedToolName?: string
+/** A compact, keyboard-accessible row. Details only mount on expansion. */
+function ExecutionRow({ icon, label, summary, meta, details, failed = false }: {
+  icon: ReactNode
+  label: string
+  summary: string
+  meta?: ReactNode
+  details?: () => ReactNode
+  failed?: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const hasDetails = entry.toolCall || entry.toolResult || (entry.textOutput && entry.textOutput.length > 80)
-
-  // For streaming thinking, show content preview with animation
-  const isStreamingThinking = entry.isStreamingThinking
-  const isErrorEntry = entry.type === 'error'
-  const displayMessage = stripStepPrefix(entry.message, entry.stepNumber)
-  const isThinking = entry.type === 'thinking' || entry.type === 'text_stream'
-  const firstLine = displayMessage.split(String.fromCharCode(10), 1)[0] || displayMessage
-  const thinkingSummary = firstLine.slice(0, 60) + (firstLine.length > 60 ? '…' : '') + ' · ' + displayMessage.length + '字'
-
-  return (
-    <div className="relative flex gap-3">
-      {/* Timeline connector */}
-      <div className="flex flex-col items-center">
-        <div
-          className={cn(
-            'rounded-full p-1.5 shrink-0',
-            NODE_BG[entry.type] ?? 'bg-muted/50',
-            isStreamingThinking && isLast && 'animate-pulse'
-          )}
-        >
-          {getEntryIcon(entry.type)}
-        </div>
-        {!isLast && (
-          <div className="w-px flex-1 bg-border min-h-[16px]" />
-        )}
-      </div>
-
-      {/* Content */}
-      <div
-        className={cn(
-          'flex-1 min-w-0',
-          isErrorEntry
-            ? 'mb-3 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 dark:border-red-400/20 dark:bg-red-400/[0.06]'
-            : 'pb-3'
-        )}
-      >
-        <div className="flex items-start gap-2 flex-wrap">
-          {getEntryBadge(entry.type)}
-          <span
-            className={cn(
-              'min-w-0 flex-1 text-[13px] font-medium leading-5 break-words',
-              isErrorEntry && 'text-red-600 dark:text-red-300',
-              entry.type === 'completed' && 'text-emerald-600 dark:text-emerald-300'
-            )}
-          >
-            {isThinking ? (isStreamingThinking ? '思考中...' : '思考') : displayMessage}
-          </span>
-          {entry.stepNumber && !displayMessage.startsWith('步骤') && !displayMessage.startsWith('Step') && (
-            <span className="shrink-0 rounded bg-muted/70 px-1.5 py-px font-mono text-[10px] text-muted-foreground">
-              步骤 {entry.stepNumber}
-            </span>
-          )}
-          <span className="shrink-0 pt-0.5 font-mono text-[10px] text-muted-foreground/70 tabular-nums ml-auto">
-            {formatTimestamp(entry.timestamp, startTimestamp)}
-          </span>
-        </div>
-
-        {/* Streaming thinking content preview */}
-        {isThinking && (
-          <Collapsible open={expanded} onOpenChange={setExpanded}>
-            <CollapsibleTrigger className="mt-1 text-[11px] text-muted-foreground hover:text-foreground">{expanded ? '收起思考' : thinkingSummary}</CollapsibleTrigger>
-            <CollapsibleContent><p className="mt-1.5 text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">{displayMessage}</p></CollapsibleContent>
-          </Collapsible>
-        )}
-
-        {/* Tool call details */}
-        {entry.toolCall && (
-          <div className="mt-1.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-2.5">
-            <div className="flex items-center gap-1.5">
-              <Wrench className="size-3 text-amber-500" />
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                {TOOL_DISPLAY_NAMES[entry.toolCall.name] || entry.toolCall.name}
-              </span>
-              <Badge variant="outline" className={cn('ml-auto text-[10px] px-1.5 py-0', toolState === 'error' ? 'border-red-500/30 text-red-600' : toolState === 'success' ? 'border-emerald-500/30 text-emerald-600' : 'border-amber-500/30 text-amber-600')}>{toolState === 'error' ? '失败' : toolState === 'success' ? '成功' : '运行中'}</Badge>
-            </div>
-            {hasDetails && (
-              <Collapsible open={expanded} onOpenChange={setExpanded}>
-                <CollapsibleTrigger asChild>
-                  <button className="rounded px-1 py-0.5 -mx-1 text-[10px] text-muted-foreground hover:text-foreground hover:bg-muted/60 flex items-center gap-1 mt-1 transition-colors">
-                    {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                    {expanded ? '收起参数' : '查看参数'}
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <pre className="mt-1 rounded-md border border-border/40 bg-muted/40 p-2 text-[11px] overflow-x-auto max-h-40 overflow-y-auto font-mono leading-relaxed">
-                    {formatToolArgs(entry.toolCall.arguments)}
-                  </pre>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-          </div>
-        )}
-
-        {/* Tool result details */}
-        {entry.toolResult && (
-          <div className="mt-1.5 rounded-md border border-border/50 bg-muted/20 p-2">
-            <div className="flex items-center gap-1.5">
-              {entry.toolResult.error ? (
-                <X className="size-3 text-red-500" />
-              ) : (
-                <Check className="size-3 text-emerald-500" />
-              )}
-              <span className={`text-xs font-semibold ${entry.toolResult.error ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                {entry.toolResult.error ? '执行失败' : '执行成功'} · {TOOL_DISPLAY_NAMES[pairedToolName || entry.toolResult.name] || pairedToolName || entry.toolResult.name}
-              </span>
-            </div>
-            {hasDetails && (
-              <Collapsible open={expanded} onOpenChange={setExpanded}>
-                <CollapsibleTrigger asChild>
-                  <button className="rounded px-1 py-0.5 -mx-1 text-[10px] text-muted-foreground hover:text-foreground hover:bg-muted/60 flex items-center gap-1 mt-1 transition-colors">
-                    {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                    {expanded ? '收起结果' : '查看结果'}
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <pre className="mt-1 rounded-md border border-border/40 bg-muted/40 p-2 text-[11px] overflow-x-auto max-h-40 overflow-y-auto font-mono leading-relaxed">
-                    {entry.toolResult.error || formatToolResult(entry.toolResult.result)}
-                  </pre>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-          </div>
-        )}
-
-        {/* Text output preview */}
-        {entry.textOutput && entry.textOutput.length > 0 && (
-          <div className="mt-1.5">
-            {entry.textOutput.length > 200 ? (
-              <Collapsible open={expanded} onOpenChange={setExpanded}>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {entry.textOutput.slice(0, 200)}...
-                </p>
-                <CollapsibleTrigger asChild>
-                  <button className="text-[10px] text-primary hover:text-primary/80 flex items-center gap-1 mt-1 transition-colors">
-                    {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                    {expanded ? '收起' : '展开全文'}
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <pre className="rounded-md border border-border/40 bg-muted/40 p-2 text-xs overflow-x-auto max-h-60 overflow-y-auto whitespace-pre-wrap leading-relaxed">
-                    {entry.textOutput}
-                  </pre>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : (
-              <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                {entry.textOutput}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  )
+  const [open, setOpen] = useState(false)
+  const content = <>
+    <span aria-hidden="true" className={cn('flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-3.5', failed && 'text-destructive')}>{icon}</span>
+    <span className="max-w-[40%] shrink-0 truncate font-medium">{label}</span>
+    <span className="min-w-0 flex-1 truncate text-muted-foreground">{oneLine(summary)}</span>
+    {meta && <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">{meta}</span>}
+    {details ? <ChevronRight aria-hidden="true" className={cn('size-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} /> : <span className="size-3 shrink-0" />}
+  </>
+  const rowClass = 'flex min-h-8 w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left text-xs'
+  if (!details) return <div className={rowClass}>{content}</div>
+  return <Collapsible open={open} onOpenChange={setOpen}>
+    <CollapsibleTrigger asChild>
+      <button type="button" aria-label={(open ? '收起' : '展开') + label + '详情'} className={cn(rowClass, 'transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>{content}</button>
+    </CollapsibleTrigger>
+    <CollapsibleContent>
+      {open && <div className="mx-3 mb-2 max-h-64 overflow-auto rounded-md bg-muted/50 px-3 py-2 text-xs leading-5">{details()}</div>}
+    </CollapsibleContent>
+  </Collapsible>
 }
 
-// ── Main Component ────────────────────────────────────────
+function DetailText({ children }: { children: string }) {
+  return <pre className="whitespace-pre-wrap break-words font-mono text-[11px] [overflow-wrap:anywhere]">{children}</pre>
+}
+
+function LogEntryItem({ entry, result, isRunning, now, startTimestamp, hasResultSummary }: {
+  entry: AgentLogEntry
+  result?: AgentLogEntry
+  isRunning: boolean
+  now: number
+  startTimestamp: number
+  hasResultSummary: boolean
+}) {
+  const message = entry.message.replace(/^(?:步骤|Step)\s*\d+\s*[:：]\s*/i, '')
+  const step = entry.stepNumber ? <span className="hidden sm:inline">步骤 {entry.stepNumber}</span> : null
+  if (entry.type === 'tool_call' && entry.toolCall) {
+    const call = entry.toolCall
+    const failed = result?.type === 'tool_error' || !!result?.toolResult?.error
+    const state = result ? (failed ? '失败' : '成功') : isRunning ? '运行中' : '未完成'
+    const elapsed = result ? result.timestamp - entry.timestamp : isRunning ? Math.max(now, entry.timestamp) - entry.timestamp : undefined
+    return <ExecutionRow
+      icon={!result && isRunning ? <Loader2 className="animate-spin" /> : <Wrench />}
+      label={TOOL_DISPLAY_NAMES[call.name] || call.name}
+      summary={result ? toolSummary(result) : '等待工具返回'}
+      failed={failed}
+      meta={<><span className={cn(failed && 'text-destructive')}>{state}</span><span className="min-w-10 text-right">{elapsed === undefined ? '—' : formatTime(elapsed)}</span></>}
+      details={() => <div className="space-y-2">
+        <p className="font-medium">{call.name} · 调用参数</p>
+        <DetailText>{formatDetails(call.arguments)}</DetailText>
+        {result && <><p className="font-medium">{failed ? '错误详情' : '返回结果'}</p><DetailText>{formatDetails(result.toolResult?.error ?? result.toolResult?.result ?? result.message)}</DetailText></>}
+      </div>}
+    />
+  }
+  const thinking = entry.type === 'thinking' || entry.type === 'text_stream'
+  const failed = entry.type === 'error' || entry.type === 'tool_error' || !!entry.toolResult?.error
+  const labels: Record<AgentLogEntry['type'], string> = {
+    starting: '启动', thinking: '思考', text_stream: '思考', tool_call: '工具',
+    tool_result: '工具结果', tool_error: '工具失败', text_output: '输出', completed: '完成', error: '失败',
+  }
+  const text = entry.textOutput || message
+  const summary = entry.toolResult ? toolSummary(entry) : entry.type === 'completed' ? message : text
+  const icon = failed ? <AlertCircle /> : thinking ? <Brain /> : entry.type === 'starting' ? <Play /> : entry.type === 'completed' || entry.type === 'tool_result' ? <Check /> : <FileText />
+  const details = entry.toolResult
+    ? () => <DetailText>{formatDetails(entry.toolResult?.error ?? entry.toolResult?.result ?? entry.message)}</DetailText>
+    : text && !(entry.type === 'completed' && hasResultSummary) ? () => <DetailText>{text}</DetailText> : undefined
+  return <ExecutionRow icon={icon} label={labels[entry.type] || '记录'} summary={summary} failed={failed}
+    meta={<>{step}<span>{thinking && entry.isStreamingThinking && isRunning ? '生成中' : '+' + formatTime(entry.timestamp - startTimestamp)}</span></>}
+    details={details}
+  />
+}
 
 export function AgentExecutionPanel({
-  agentType,
-  agentName,
-  isRunning,
-  logs,
-  resultText,
-  duration,
-  error,
-  defaultExpanded = true,
+  agentType, agentName, isRunning, logs, resultText, duration,
+  error, lastExecutedAt, defaultExpanded = false,
 }: AgentExecutionPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [autoScroll, setAutoScroll] = useState(true)
+  const [now, setNow] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const scrollViewportRef = useRef<HTMLElement | null>(null)
+  const rows = useMemo(() => buildExecutionRows(logs), [logs])
+  const startTimestamp = logs[0]?.timestamp ?? 0
+  const lastLog = logs[logs.length - 1]
+  const failure = error || logs.findLast(entry => entry.type === 'error')?.message
+  const completed = !isRunning && !failure && (!!resultText || lastLog?.type === 'completed')
+  const status = isRunning ? '执行中' : failure ? '失败' : completed ? '已完成' : '待执行'
+  const elapsed = isRunning && startTimestamp ? Math.max(now, lastLog?.timestamp ?? startTimestamp) - startTimestamp : duration
+  const toolCount = logs.filter(entry => entry.type === 'tool_call').length
+  const totalSteps = logs.reduce((max, entry) => Math.max(max, entry.stepNumber || 0), 0)
+  const skillLoaded = logs.find(entry => entry.type === 'starting')?.skillLoaded
+  const errorShownInLogs = rows.some(({ entry }) => entry.type === 'error' && entry.message === failure)
 
-  // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
-    if (!scrollRef.current || !expanded) return
-    // Use requestAnimationFrame to ensure DOM has updated
-    requestAnimationFrame(() => {
-      const root = scrollRef.current
-      if (!root) return
-      // Radix ScrollArea scrolls on its inner viewport, not the root node
-      const viewport = root.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
-      const target = viewport ?? root
-      scrollViewportRef.current = target
-      if (autoScroll) target.scrollTop = target.scrollHeight
+    if (!isRunning) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [isRunning])
+
+  useEffect(() => {
+    if (!expanded || !autoScroll) return
+    const frame = requestAnimationFrame(() => {
+      const viewport = scrollRef.current
+      if (viewport) viewport.scrollTop = viewport.scrollHeight
     })
+    return () => cancelAnimationFrame(frame)
   }, [logs, expanded, autoScroll])
 
-  useEffect(() => {
-    if (!expanded || !scrollRef.current) return
-    const viewport = scrollRef.current.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
-    if (!viewport) return
-    scrollViewportRef.current = viewport
-    const onScroll = () => {
-      setAutoScroll(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 40)
-    }
-    viewport.addEventListener('scroll', onScroll, { passive: true })
-    return () => viewport.removeEventListener('scroll', onScroll)
-  }, [expanded])
-
-  const startTimestamp = logs.length > 0 ? logs[0].timestamp : Date.now()
-
-  // Calculate stats
-  const toolCallCount = logs.filter(l => l.type === 'tool_call').length
-  const toolResultCount = logs.filter(l => l.type === 'tool_result').length
-  const toolErrorCount = logs.filter(l => l.type === 'tool_error').length
-  const totalSteps = logs.reduce((max, l) => Math.max(max, l.stepNumber || 0), 0)
-
-  // Get skill status from starting event
-  const startEvent = logs.find(l => l.type === 'starting')
-  const skillLoaded = startEvent?.skillLoaded
-
-  // Avoid double-rendering the same failure: the timeline's trailing "失败"
-  // row already carries the message when the SSE error event produced both.
-  const lastLog = logs.length > 0 ? logs[logs.length - 1] : null
-  const errorShownInTimeline = !!(error && lastLog && lastLog.type === 'error' && lastLog.message === error)
-  const finishedWithSuccess = !!lastLog && lastLog.type === 'completed'
-
-  return (
-    <Card className={cn('shadow-sm transition-colors', isRunning ? 'border-primary/20' : error ? 'border-red-500/30' : 'border-border/60')}>
-      <Collapsible open={expanded} onOpenChange={setExpanded}>
-        <CollapsibleTrigger asChild>
-          <CardHeader className="py-3 px-4 cursor-pointer hover:bg-muted/30 transition-colors">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className={cn('rounded-full p-1.5 shrink-0', isRunning ? 'bg-primary/10' : error ? 'bg-red-500/10' : finishedWithSuccess ? 'bg-emerald-500/15' : 'bg-muted')}>
-                  {isRunning ? (
-                    <Loader2 className="size-4 text-primary animate-spin" />
-                  ) : error ? (
-                    <AlertCircle className="size-4 text-red-500" />
-                  ) : finishedWithSuccess ? (
-                    <Sparkles className="size-4 text-emerald-500" />
-                  ) : (
-                    <Brain className="size-4 text-muted-foreground" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <CardTitle className="text-sm font-semibold truncate">{agentName}</CardTitle>
-                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                    <span className="rounded border border-border/40 bg-muted/60 px-1.5 py-px text-[10px] text-muted-foreground font-mono">
-                      {agentType}
-                    </span>
-                    {skillLoaded !== undefined && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className={cn(
-                            'inline-flex cursor-default items-center gap-1 rounded-full border px-1.5 py-px text-[9px] font-medium leading-3.5',
-                            skillLoaded
-                              ? 'text-emerald-600 bg-emerald-500/[0.08] border-emerald-500/25 dark:text-emerald-300 dark:border-emerald-400/30'
-                              : 'text-amber-600 bg-amber-500/[0.08] border-amber-500/25 dark:text-amber-300 dark:border-amber-400/30'
-                          )}>
-                            <ScrollText className="size-2.5" />
-                            {skillLoaded ? 'SKILL 已加载' : 'SKILL 缺失'}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" className="max-w-56">
-                          {skillLoaded
-                            ? '已加载该 Agent 的专业技能指南（SKILL.md），输出质量更稳定'
-                            : '未找到该 Agent 的 SKILL.md 技能文件，正在使用基础提示词执行，效果可能下降'}
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                  </div>
-                </div>
+  return <section aria-label={agentName + '执行记录'} data-agent-type={agentType} className="min-w-0 overflow-hidden rounded-lg border border-border bg-background text-foreground">
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger asChild>
+        <button type="button" className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          {isRunning ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+            : failure ? <AlertCircle aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+            : completed ? <Check aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            : <Brain aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
+          <span className="min-w-0 truncate text-xs font-semibold">{agentName}</span>
+          <span role="status" className={cn('shrink-0 text-[11px] text-muted-foreground', failure && !isRunning && 'text-destructive')}>{status}</span>
+          <span className="ml-auto flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+            {toolCount > 0 && <span className="hidden sm:inline">{toolCount} 次工具</span>}
+            {elapsed !== undefined && <span>{formatTime(elapsed)}</span>}
+            <ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform', !expanded && '-rotate-90')} />
+          </span>
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="border-t border-border">
+          <div className="flex min-w-0 items-center gap-3 px-3 py-1.5 text-[10px] text-muted-foreground">
+            <span className="truncate font-mono">{agentType}</span>
+            {totalSteps > 0 && <span className="shrink-0">{totalSteps} 步</span>}
+            {skillLoaded !== undefined && <span className="shrink-0" title={skillLoaded ? '已加载专业技能指南' : '未找到技能指南，使用基础提示词'}>{skillLoaded ? '技能已加载' : '技能未加载'}</span>}
+            {!!lastExecutedAt && <time className="ml-auto truncate" dateTime={new Date(lastExecutedAt).toISOString()}>上次执行 {new Date(lastExecutedAt).toLocaleString()}</time>}
+          </div>
+          <div className="relative">
+            <div ref={scrollRef} role="region" aria-label="执行步骤" tabIndex={0} onScroll={event => {
+              const viewport = event.currentTarget
+              setAutoScroll(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 40)
+            }} className="max-h-72 overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <div className="divide-y divide-border/50">
+                {rows.map(({ entry, result }) => <LogEntryItem key={entry.id} entry={entry} result={result} isRunning={isRunning} now={now} startTimestamp={startTimestamp} hasResultSummary={!!resultText} />)}
               </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                {/* Stats — only render non-zero metrics */}
-                {logs.length > 0 && (
-                  <div className="hidden md:flex items-center gap-3 text-[11px] font-medium text-muted-foreground tabular-nums">
-                    {totalSteps > 0 && (
-                      <span className="flex items-center gap-1">
-                        <RotateCcw className="size-3" />
-                        {totalSteps} 步
-                      </span>
-                    )}
-                    {toolCallCount > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Wrench className="size-3" />
-                        {toolCallCount} 次工具
-                      </span>
-                    )}
-                    {toolErrorCount > 0 && (
-                      <span className="flex items-center gap-1 text-red-500">
-                        <X className="size-3" />
-                        {toolErrorCount} 个错误
-                      </span>
-                    )}
-                    {!!duration && duration > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="size-3" />
-                        {formatTime(duration)}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {isRunning && (
-                  <Badge variant="outline" className="text-[10px] px-2 py-0 text-primary border-primary/30 amber-pulse">
-                    执行中
-                  </Badge>
-                )}
-
-                {expanded ? (
-                  <ChevronDown className="size-4 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                )}
-              </div>
+              {logs.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">{isRunning ? '正在连接 Agent…' : '等待 Agent 执行'}</p>}
             </div>
-          </CardHeader>
-        </CollapsibleTrigger>
-
-        <CollapsibleContent>
-          <CardContent className="pt-0 px-4 pb-4">
-            {/* Execution timeline */}
-            <ScrollArea className="max-h-96" ref={scrollRef}>
-              <div className="space-y-0">
-                <AnimatePresence initial={false}>
-                  {logs.map((entry, index) => {
-                    const call = entry.type === 'tool_call' ? entry.toolCall : undefined
-                    const matching = call ? logs.slice(index + 1).find(item => (item.type === 'tool_result' || item.type === 'tool_error') && item.toolResult?.name === call.name) : undefined
-                    const state = matching ? (matching.type === 'tool_error' || matching.toolResult?.error ? 'error' : 'success') : 'running'
-                    return (
-                    <motion.div
-                      key={entry.id}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ duration: 0.15, ease: 'easeOut' }}
-                    >
-                      <LogEntryItem
-                        entry={entry}
-                        startTimestamp={startTimestamp}
-                        isLast={index === logs.length - 1}
-                        toolState={call ? state : undefined}
-                        pairedToolName={entry.toolResult?.name}
-                      />
-                    </motion.div>
-                    )
-                  })}
-                </AnimatePresence>
-
-                {/* Empty state */}
-                {logs.length === 0 && !isRunning && (
-                  <div className="flex items-center justify-center py-8 text-muted-foreground">
-                    <div className="text-center">
-                      <Eye className="size-8 mx-auto mb-2 opacity-40" />
-                      <p className="text-xs">等待Agent执行...</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Loading indicator while running but no logs yet */}
-                {isRunning && logs.length === 0 && (
-                  <div className="flex items-center gap-2 py-4 text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" />
-                    <span className="text-xs">正在连接Agent...</span>
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-            {!autoScroll && logs.length > 0 && (
-              <Button type="button" size="sm" variant="secondary" className="absolute bottom-6 right-8 z-10 h-7 gap-1 px-2 text-xs shadow" onClick={() => { const viewport = scrollViewportRef.current; if (viewport) viewport.scrollTop = viewport.scrollHeight; setAutoScroll(true) }}>
-                <ChevronDown className="size-3" /> 回到底部
-              </Button>
-            )}
-
-            {/* Error display — skipped when the timeline already shows the identical failure row */}
-            {error && !errorShownInTimeline && (
-              <div className="mt-3 rounded-lg border border-red-500/25 bg-red-500/[0.07] p-3 dark:border-red-400/25 dark:bg-red-400/[0.06]">
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="size-4 text-red-500 mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-red-600 dark:text-red-300">执行失败</p>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-xs text-red-500/90 dark:text-red-300/80 max-h-32 overflow-y-auto">
-                      {error}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Result summary */}
-            {resultText && !error && (
-              <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.07] p-3 dark:border-emerald-400/25 dark:bg-emerald-400/[0.06]">
-                <div className="flex items-start gap-2.5">
-                  <Sparkles className="size-4 text-emerald-500 mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-300">执行结果</p>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-xs text-emerald-700/90 dark:text-emerald-200/80 max-h-32 overflow-y-auto">
-                      {resultText.length > 500 ? resultText.slice(0, 500) + '...' : resultText}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
-  )
+            {!autoScroll && logs.length > 0 && <button type="button" className="absolute right-3 bottom-2 flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
+              const viewport = scrollRef.current
+              if (viewport) viewport.scrollTop = viewport.scrollHeight
+              setAutoScroll(true)
+            }}><ArrowDown aria-hidden="true" className="size-3" />最新记录</button>}
+          </div>
+          {failure && !errorShownInLogs && <div className="border-t border-border"><ExecutionRow icon={<AlertCircle />} label="执行失败" summary={failure} failed details={() => <DetailText>{failure}</DetailText>} /></div>}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+    {resultText && !failure && <div className="border-t border-border"><ExecutionRow icon={<FileText />} label="执行结果" summary={resultText} details={() => <DetailText>{resultText}</DetailText>} /></div>}
+  </section>
 }
 
 // ── Hook: useAgentExecution ───────────────────────────────
 // Manages the SSE stream connection and accumulates log entries
 
-export function useAgentExecution() {
+export function useAgentExecution(episodeId?: string) {
   const [logs, setLogs] = useState<Record<string, AgentLogEntry[]>>({})
   const [runningAgents, setRunningAgents] = useState<Set<string>>(new Set())
   const [resultTexts, setResultTexts] = useState<Record<string, string>>({})
   const [durations, setDurations] = useState<Record<string, number>>({})
   const [errors, setErrors] = useState<Record<string, string | null>>({})
+  const [lastExecutedAt, setLastExecutedAt] = useState<Record<string, number>>({})
+  const [hydratedEpisodeId, setHydratedEpisodeId] = useState<string | null>(null)
   const idCounter = useRef(0)
+
+  useEffect(() => {
+    if (!episodeId) return
+    const restoredLogs: Record<string, AgentLogEntry[]> = {}
+    const restoredResults: Record<string, string> = {}
+    const restoredDurations: Record<string, number> = {}
+    const restoredErrors: Record<string, string | null> = {}
+    const restoredTimes: Record<string, number> = {}
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(`agent-execution:${episodeId}:`)) continue
+        const agentType = key.slice(`agent-execution:${episodeId}:`.length)
+        const saved = JSON.parse(localStorage.getItem(key) || 'null')
+        if (saved?.logs && Array.isArray(saved.logs)) {
+          restoredLogs[agentType] = saved.logs
+          restoredResults[agentType] = saved.resultText || ''
+          restoredDurations[agentType] = saved.duration || 0
+          restoredErrors[agentType] = saved.error || null
+          restoredTimes[agentType] = saved.completedAt
+        }
+      }
+    } catch { /* ignore unavailable or malformed local storage */ }
+    setLogs(restoredLogs)
+    setResultTexts(restoredResults)
+    setDurations(restoredDurations)
+    setErrors(restoredErrors)
+    setLastExecutedAt(restoredTimes)
+    setHydratedEpisodeId(episodeId)
+  }, [episodeId])
+
+  useEffect(() => {
+    if (!episodeId || hydratedEpisodeId !== episodeId) return
+    for (const [agentType, completedAt] of Object.entries(lastExecutedAt)) {
+      if (runningAgents.has(agentType)) continue
+      try {
+        localStorage.setItem(`agent-execution:${episodeId}:${agentType}`, JSON.stringify({
+          logs: logs[agentType] || [], resultText: resultTexts[agentType] || '',
+          duration: durations[agentType] || 0, error: errors[agentType] || null, completedAt,
+        }))
+      } catch { /* ignore storage quota or privacy mode errors */ }
+    }
+  }, [episodeId, hydratedEpisodeId, lastExecutedAt, runningAgents, logs, resultTexts, durations, errors])
 
   const startAgent = async (
     agentType: string,
@@ -834,6 +489,8 @@ export function useAgentExecution() {
         next.delete(agentType)
         return next
       })
+      const completedAt = Date.now()
+      setLastExecutedAt(prev => ({ ...prev, [agentType]: completedAt }))
     }
 
     return { hadErrors: hadTopLevelError || toolErrors.length > 0, toolErrors }
@@ -870,6 +527,7 @@ export function useAgentExecution() {
     resultTexts,
     durations,
     errors,
+    lastExecutedAt,
     startAgent,
     clearAgent,
     isRunning,
