@@ -195,6 +195,8 @@ export async function POST(request: NextRequest) {
       // Handle async task — return taskId for client-side polling
       if (error instanceof Error && error.name === 'AsyncTaskError' && error.message.startsWith('ASYNC_TASK:')) {
         const taskId = error.message.replace('ASYNC_TASK:', '')
+        const { db } = await import('@/lib/db')
+        const generation = await db.imageGeneration.create({ data: { storyboardId: storyboardId || null, characterId: characterId || null, sceneId: sceneId || null, dramaId: dramaId || null, userId: auth.userId, prompt: enhancedPrompt, provider: providerName, model: modelName, size: imageSize, referenceImages: JSON.stringify(referenceImages), taskId, status: 'processing', submitState: 'submitted', attemptCount: 1, inputSnapshot: JSON.stringify({ provider: providerName, model: modelName, prompt: enhancedPrompt, size: imageSize, referenceImages, storyboardUpdatedAt: storyboardId ? (await db.storyboard.findUnique({ where: { id: storyboardId }, select: { updatedAt: true } }))?.updatedAt.toISOString() : null }) } })
         // Record cost for async task (partial — actual cost when poll completes)
         if (dramaId) {
           try {
@@ -213,6 +215,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           status: 'processing',
           taskId,
+          generationId: generation.id,
           category: 'image',
           message: '图片生成中，请稍后查询',
         })

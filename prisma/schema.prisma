@@ -250,6 +250,10 @@ model ImageGeneration {
   taskId          String? // Async task ID for polling
   imageUrl        String? // Final image URL
   status          String   @default("pending") // pending, processing, completed, failed
+  inputSnapshot   String?
+  attemptCount    Int      @default(0)
+  submitState     String   @default("not_submitted")
+  adoptState      String   @default("pending")
   errorMsg        String?
   tokensUsed      Int? // Estimated tokens consumed
   generationMs    Int? // Generation latency in milliseconds
@@ -331,6 +335,10 @@ model VideoGeneration {
   taskId        String? // Async task ID for polling
   videoUrl      String?
   status        String   @default("pending") // pending, processing, completed, failed
+  inputSnapshot String?
+  attemptCount  Int      @default(0)
+  submitState   String   @default("not_submitted")
+  adoptState    String   @default("pending")
   errorMsg      String?
   tokensUsed    Int? // Estimated tokens consumed
   generationMs  Int? // Generation latency in milliseconds

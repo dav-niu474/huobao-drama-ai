@@ -577,6 +577,33 @@ export async function withAiRetry<T>(fn: () => Promise<T>, label: string): Promi
   throw lastError
 }
 
+const GENERATION_QUEUE_DELAYS_MS = [30_000, 90_000, 240_000]
+export function isQueueFullError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  if (/HTTP 4\d{2}/.test(err.message) && !/HTTP 429/.test(err.message)) return false
+  return /\b(?:video_)?queue_full\b|queue.{0,20}full|队列.{0,8}(?:满|繁忙)/i.test(err.message) || /HTTP (?:429|503)/.test(err.message)
+}
+/** Retry only explicit queue rejection. A transport failure can mean the provider accepted the job. */
+export async function withGenerationSubmitRetry<T>(fn: () => Promise<T>, onRetry?: (attempt: number) => Promise<void>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fn() } catch (error) {
+      if (!isQueueFullError(error) || attempt >= GENERATION_QUEUE_DELAYS_MS.length) throw error
+      await onRetry?.(attempt + 1)
+      await sleep(GENERATION_QUEUE_DELAYS_MS[attempt])
+    }
+  }
+}
+
+export function shouldAdoptGeneratedValue(state: { expectedUpdatedAt: Date; currentUpdatedAt: Date }): boolean {
+  return state.expectedUpdatedAt.getTime() === state.currentUpdatedAt.getTime()
+}
+
+export type GenerationSubmitState = 'not_submitted' | 'submitted' | 'unknown'
+export function canSubmitGeneration(state: GenerationSubmitState): boolean { return state === 'not_submitted' }
+export function resolveSubmitState(error: unknown): GenerationSubmitState {
+  return isQueueFullError(error) ? 'not_submitted' : 'unknown'
+}
+
 export const aiClient = {
   // ---- Chat / LLM ----
 
@@ -785,7 +812,7 @@ export const aiClient = {
     })
     // 提交请求 + 解析响应整体接入重试（429/5xx/网络抖动自动退避重试；
     // AsyncTaskError 的报错文案不命中瞬态规则，不会被重复提交）
-    const parsed = await withAiRetry(async () => {
+    const parsed = await withGenerationSubmitRetry(async () => {
       const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
 
       if (!res.ok) {
@@ -795,7 +822,7 @@ export const aiClient = {
 
       const result = await res.json()
       return adapter.parseGenerateResponse(result)
-    }, 'generateImage(HTTP)')
+    })
 
     // Sync response with URL
     if (!parsed.isAsync && parsed.imageUrl) {
@@ -994,7 +1021,7 @@ export const aiClient = {
         const zai = await ZAI.create()
 
         // Submit video generation task（提交阶段接入重试；任务已创建后不再重试提交，避免重复扣费）
-        const videoResponse = await withAiRetry(
+        const videoResponse = await withGenerationSubmitRetry(
           () =>
             zai.video.generations.create({
               model: provider.model,
@@ -1004,7 +1031,6 @@ export const aiClient = {
               with_audio: false,
               watermark_enabled: false,
             }),
-          'generateVideo(z-ai-sdk submit)'
         )
 
         // Video generation is async — get the task ID
@@ -1083,7 +1109,7 @@ export const aiClient = {
       const req = adapter.buildGenerateRequest(config, { prompt, firstFrameUrl, duration: 5 })
       // 提交请求 + 解析响应整体接入重试（此阶段尚未开始轮询，重试不会重复提交任务；
       // AsyncTaskError 不命中瞬态规则，不会重复提交）
-      const parsed = await withAiRetry(async () => {
+      const parsed = await withGenerationSubmitRetry(async () => {
         const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
 
         if (!res.ok) {
@@ -1093,7 +1119,7 @@ export const aiClient = {
 
         const result = await res.json()
         return adapter.parseGenerateResponse(result)
-      }, 'generateVideo(HTTP)')
+      })
 
       if (parsed.videoUrl) {
         videoUrl = parsed.videoUrl

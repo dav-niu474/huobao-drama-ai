@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getActiveProvider } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
+import { db } from '@/lib/db'
 
 // POST /api/ai/poll-status - Check the status of an async AI generation task
 // Used by the client to poll for results when the API returns { status: 'processing', taskId }
@@ -22,6 +23,12 @@ export async function POST(request: NextRequest) {
     if (!provider) {
       return NextResponse.json({ error: 'No active provider' }, { status: 400 })
     }
+    const generation = category === 'image'
+      ? await db.imageGeneration.findFirst({ where: { taskId } })
+      : category === 'video'
+        ? await db.videoGeneration.findFirst({ where: { taskId } })
+        : null
+    const state = generation ? { generationId: generation.id, attemptCount: generation.attemptCount, submitState: generation.submitState, adoptState: generation.adoptState } : {}
 
     if (category === 'image') {
       const { getImageAdapter } = await import('@/lib/adapters/image')
@@ -46,7 +53,19 @@ export async function POST(request: NextRequest) {
             dramaId,
             filename: `async_img_${Date.now()}`,
           })
-          return NextResponse.json({ status: 'completed', imageUrl: saveResult.url })
+          const imageUrl = saveResult.url
+          if (generation) {
+            await db.imageGeneration.update({ where: { id: generation.id }, data: { imageUrl, status: 'completed', adoptState: 'pending' } })
+            if (generation.storyboardId) {
+              const snapshot = generation.inputSnapshot ? JSON.parse(generation.inputSnapshot) : {}
+              const expected = snapshot.storyboardUpdatedAt ? new Date(snapshot.storyboardUpdatedAt) : null
+              const adopted = expected ? await db.storyboard.updateMany({ where: { id: generation.storyboardId, updatedAt: expected }, data: { firstFrameUrl: imageUrl } }) : { count: 0 }
+              const adoptState = adopted.count ? 'published' : 'conflicted'
+              await db.imageGeneration.update({ where: { id: generation.id }, data: { adoptState } })
+              return NextResponse.json({ status: 'completed', imageUrl, ...state, adoptState })
+            }
+          }
+          return NextResponse.json({ status: 'completed', imageUrl, ...state })
         }
         if (pollParsed.imageBase64) {
           // Save base64 to file storage
@@ -56,11 +75,14 @@ export async function POST(request: NextRequest) {
             dramaId,
             filename: `async_img_${Date.now()}`,
           })
-          return NextResponse.json({ status: 'completed', imageUrl: saveResult.url })
+          const imageUrl = saveResult.url
+          if (generation) await db.imageGeneration.update({ where: { id: generation.id }, data: { imageUrl, status: 'completed' } })
+          return NextResponse.json({ status: 'completed', imageUrl, ...state })
         }
         return NextResponse.json({ status: 'completed', error: 'No image data' })
       }
-      return NextResponse.json({ status: pollParsed.status, error: pollParsed.error })
+      if (generation && pollParsed.status === 'failed') await db.imageGeneration.update({ where: { id: generation.id }, data: { status: 'failed', errorMsg: pollParsed.error } })
+      return NextResponse.json({ status: pollParsed.status, error: pollParsed.error, ...state })
     }
 
     if (category === 'video') {
@@ -99,9 +121,21 @@ export async function POST(request: NextRequest) {
           // the whole task (client can still try again later)
           console.warn('[poll-status] Failed to persist async video:', err)
         }
-        return NextResponse.json({ status: 'completed', videoUrl })
+        let adoptState = generation?.adoptState
+        if (generation) {
+          await db.videoGeneration.update({ where: { id: generation.id }, data: { videoUrl, status: 'completed' } })
+          if (generation.storyboardId) {
+            const snapshot = generation.inputSnapshot ? JSON.parse(generation.inputSnapshot) : {}
+            const expected = snapshot.storyboardUpdatedAt ? new Date(snapshot.storyboardUpdatedAt) : null
+            const adopted = expected ? await db.storyboard.updateMany({ where: { id: generation.storyboardId, updatedAt: expected }, data: { videoUrl } }) : { count: 0 }
+            adoptState = adopted.count ? 'published' : 'conflicted'
+            await db.videoGeneration.update({ where: { id: generation.id }, data: { adoptState } })
+          }
+        }
+        return NextResponse.json({ status: 'completed', videoUrl, ...state, adoptState })
       }
-      return NextResponse.json({ status: pollParsed.status, error: pollParsed.error })
+      if (generation && pollParsed.status === 'failed') await db.videoGeneration.update({ where: { id: generation.id }, data: { status: 'failed', errorMsg: pollParsed.error } })
+      return NextResponse.json({ status: pollParsed.status, error: pollParsed.error, ...state })
     }
 
     return NextResponse.json({ error: 'Unsupported category' }, { status: 400 })
