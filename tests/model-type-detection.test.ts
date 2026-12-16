@@ -12,6 +12,11 @@ describe('model type detection', () => {
     }
   })
   it('detects audio models', () => expect(inferModelType('CosyVoice').label).toBe('TTS'))
+  it('detects Edge TTS neural voices as audio so they show in the TTS model list', () => {
+    for (const voice of ['zh-CN-XiaoxiaoNeural', 'zh-CN-YunxiNeural', 'zh-CN-YunjianNeural', 'zh-CN-XiaoyiNeural']) {
+      expect(inferModelType(voice).mediaType).toBe('audio')
+    }
+  })
   it('defaults unknown and empty IDs to text', () => {
     expect(inferModelType('custom-model')).toEqual({ mediaType: 'text', endpoint: 'openai-chat', label: 'TEXT' })
     expect(inferModelType('')).toEqual({ mediaType: 'text', endpoint: 'openai-chat', label: 'TEXT' })

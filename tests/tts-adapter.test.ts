@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ChatfireTTSAdapter, MiniMaxTTSAdapter, MiMoTTSAdapter } from '@/lib/adapters/tts'
+import { pickEdgeVoice } from '@/lib/edge-tts'
 
 describe('TTS adapters', () => {
+  it('keeps supported Edge neural voices and maps style hints', () => {
+    expect(pickEdgeVoice('zh-CN-XiaoyiNeural')).toBe('zh-CN-XiaoyiNeural')
+    expect(pickEdgeVoice('voice-id', '男声')).toBe('zh-CN-YunxiNeural')
+    expect(pickEdgeVoice(undefined, '浑厚男声')).toBe('zh-CN-YunjianNeural')
+    expect(pickEdgeVoice('custom-voice')).toBe('zh-CN-XiaoxiaoNeural')
+  })
+
   it('passes the selected voice and style to the MiniMax-compatible request', () => {
     const request = new MiniMaxTTSAdapter().buildGenerateRequest(
       { baseUrl: 'https://example.com', apiKey: 'key', model: 'speech-2.8-hd' },

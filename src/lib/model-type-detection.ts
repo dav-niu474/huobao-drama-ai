@@ -97,6 +97,7 @@ const TYPE_PATTERNS: PatternRule[] = [
       /bark/i,
       /fish[-_]?speech/i,
       /xtts/i,
+      /^[a-z]{2}-[a-z]{2}-.+neural$/i, // Edge TTS voices, e.g. zh-CN-XiaoxiaoNeural
     ],
   },
   // ---- TEXT (default) ----
