@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "AI短剧创作平台",
+  title: "星幕剧场 StarStage",
   description: "AI驱动的短剧创作平台 - 从剧本到成片，一站式短剧制作工作台",
   keywords: ["AI", "短剧", "创作", "剧本", "分镜", "视频制作"],
   icons: {
