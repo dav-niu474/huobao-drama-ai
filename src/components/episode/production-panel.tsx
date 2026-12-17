@@ -76,7 +76,7 @@ export function ProductionPanel({
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-border/50 flex-wrap gap-2">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-border/50 flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <span className="text-xs font-mono text-primary/80">06</span>
           <div>
@@ -84,9 +84,9 @@ export function ProductionPanel({
             <p className="text-[10px] text-muted-foreground">配音 · 合成（字幕+配音） · 预览 · 导出</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 items-center gap-2 flex-wrap">
           {batchProgress && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-3 animate-spin" />
               <span>{batchProgress.message}</span>
               <Progress value={(batchProgress.current / batchProgress.total) * 100} className="h-1.5 w-20" />
@@ -115,8 +115,8 @@ export function ProductionPanel({
           </div>
         </div>
       ) : (
-        <ScrollArea className="flex-1">
-          <div className="p-6 space-y-6">
+        <ScrollArea className="flex-1 min-w-0">
+          <div className="min-w-0 p-4 space-y-4">
             {/* Pipeline status bar — more detailed */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <Card className="border-border/50 py-0 gap-0">
@@ -172,7 +172,7 @@ export function ProductionPanel({
             </div>
 
             {/* Toolbar actions */}
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex min-w-0 items-center gap-2 flex-wrap">
               {pendingVideoShots.length > 0 && (
                 <Button
                   size="sm"
@@ -235,7 +235,7 @@ export function ProductionPanel({
                 镜头时间线
                 <Badge variant="secondary" className="text-[9px] px-1 py-0">{totalShots} 镜</Badge>
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {storyboards.map((sb) => {
                   const hasImage = !!sb.firstFrameUrl
                   const hasVideo = !!sb.videoUrl
@@ -245,7 +245,7 @@ export function ProductionPanel({
 
                   return (
                     <Card key={sb.id} className={`border-border/50 py-0 gap-0 ${isComposed ? 'ring-1 ring-emerald-500/30' : ''}`}>
-                      <CardContent className="p-4">
+                      <CardContent className="p-3">
                         <div className="flex items-start gap-3">
                           {/* Shot number + video thumbnail */}
                           <div className="flex-shrink-0">

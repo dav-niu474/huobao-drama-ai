@@ -19,6 +19,7 @@ import {
   Globe,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { request } from '@/lib/api/client'
 
 // ── Types ──
 
@@ -85,8 +86,7 @@ export function PublishRecordsPanel({ dramaId }: { dramaId: string }) {
   const fetchRecords = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/publish/records?dramaId=${dramaId}`)
-      const data = await res.json()
+      const data = await request<{ records?: PublishRecord[] }>(`/api/publish/records?dramaId=${dramaId}`)
       setRecords(data.records || [])
     } catch (err) {
       toast({ title: '加载失败', description: String(err), variant: 'destructive' })

@@ -17,8 +17,12 @@ export class ClaudeAgentEngine implements AgentEngine {
       additionalDirectories: input.skillDirectories,
       settingSources: input.skillDirectories?.length ? ['project'] : [],
       systemPrompt: input.agent.instructions,
-      allowedTools: input.tools?.map(tool => tool.name),
       tools: input.tools?.map(tool => tool.name),
+      mcpServers: input.mcpServers,
+      allowedTools: Array.from(new Set([
+        ...(input.tools?.map(tool => tool.name) ?? []),
+        ...(input.allowedToolNames ?? []),
+      ])),
       permissionMode: 'bypassPermissions',
     }
     try {

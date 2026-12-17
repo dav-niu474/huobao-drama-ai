@@ -152,12 +152,12 @@ async function readFromLocal(urlPath: string): Promise<Buffer | null> {
 }
 
 // ============================================================
-// Vercel Blob Storage (stub — activated when @vercel/blob is installed)
+// Vercel Blob Storage
 // ============================================================
 
 async function saveToVercelBlob(buffer: Buffer, options: SaveOptions): Promise<SaveResult> {
   try {
-    // @ts-expect-error — @vercel/blob is optional, only available on Vercel
+    // @ts-ignore — @vercel/blob is optional, only available on Vercel
     const { put } = await import('@vercel/blob')
     const ext = getExtension(options.mimeType)
     const fileName = options.filename || `${Date.now()}_${randomUUID().slice(0, 8)}`
@@ -183,7 +183,7 @@ async function saveToVercelBlob(buffer: Buffer, options: SaveOptions): Promise<S
 
 async function deleteFromVercelBlob(url: string): Promise<void> {
   try {
-    // @ts-expect-error — @vercel/blob is optional, only available on Vercel
+    // @ts-ignore — @vercel/blob is optional, only available on Vercel
     const { del } = await import('@vercel/blob')
     await del(url)
   } catch {

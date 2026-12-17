@@ -37,6 +37,19 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
       ],
     },
     {
+      provider: 'anthropic',
+      name: 'Anthropic Claude（剧组 Agent）',
+      defaultBaseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-sonnet-4-5',
+      description: '供剧组 Agent 使用的 Anthropic Claude，也支持填写 Anthropic 兼容网关地址',
+      envKey: 'ANTHROPIC_API_KEY',
+      availableModels: [
+        { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', tags: ['推荐', '最新'] },
+        { id: 'claude-opus-4-5', name: 'Claude Opus 4.5', tags: ['最强', '推理'] },
+        { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', tags: ['快速', '经济'] },
+      ],
+    },
+    {
       provider: 'nvidia',
       name: 'NVIDIA NIM',
       defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',

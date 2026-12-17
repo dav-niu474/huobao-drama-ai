@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAppStore } from '@/lib/store'
+import { request } from '@/lib/api/client'
 
 // ── Platform Config ──
 
@@ -74,8 +75,7 @@ export function PublishDialog({
   // Fetch connected platform configs
   useEffect(() => {
     if (open) {
-      fetch('/api/publish/configs')
-        .then(r => r.json())
+      request<{ configs?: Array<{ id: string; platform: string; accountInfo: string }> }>('/api/publish/configs')
         .then(data => setConfigs(data.configs || []))
         .catch(() => {})
     }
@@ -86,12 +86,11 @@ export function PublishDialog({
   // Step 2: AI Preview
   const handlePreview = async () => {
     try {
-      const res = await fetch('/api/publish/preview', {
+      const data = await request<{ preview?: { title?: string; description?: string; tags?: string[] } }>('/api/publish/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dramaId, episodeId: selectedEpisodeId || undefined }),
       })
-      const data = await res.json()
       if (data.preview) {
         setTitle(data.preview.title || '')
         setDescription(data.preview.description || '')
@@ -112,7 +111,7 @@ export function PublishDialog({
 
     for (const platform of selectedPlatforms) {
       try {
-        const res = await fetch('/api/publish/publish', {
+        const data = await request<{ record?: { id?: string } }>('/api/publish/publish', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -124,7 +123,6 @@ export function PublishDialog({
             tags: tags.split(',').map(t => t.trim()).filter(Boolean),
           }),
         })
-        const data = await res.json()
         results.push({ platform, status: 'publishing', url: data.record?.id })
       } catch {
         results.push({ platform, status: 'failed' })

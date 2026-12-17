@@ -66,10 +66,10 @@ export function CharImagesPanel({
       initial="initial"
       animate="animate"
       exit="exit"
-      className="flex flex-col h-full"
+      className="flex h-full min-w-0 flex-col overflow-hidden"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-border/50 flex-wrap gap-2">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <span className="text-xs font-mono text-primary/80">06</span>
           <div>
@@ -113,8 +113,8 @@ export function CharImagesPanel({
       </div>
 
       {/* Content */}
-      <ScrollArea className="flex-1">
-        <div className="p-6 space-y-4">
+      <ScrollArea className="min-h-0 min-w-0 flex-1">
+        <div className="min-w-0 space-y-3 p-4">
           {/* Progress bar */}
           <div className="flex items-center gap-3">
             <Progress value={progressPercent} className="h-2 flex-1" />
@@ -128,7 +128,7 @@ export function CharImagesPanel({
           </div>
 
           {/* Character grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {characters.map((char) => {
               const isGenerating = generatingCharImg === char.id
               const isUploading = uploadingField === `char-image-${char.id}`
@@ -136,7 +136,7 @@ export function CharImagesPanel({
 
               return (
                 <Card key={char.id} className="border-border/50 py-0 gap-0">
-                  <CardContent className="p-4">
+                  <CardContent className="p-3">
                     <div className="flex items-start gap-3">
                       {/* Image preview */}
                       <div className="flex-shrink-0">

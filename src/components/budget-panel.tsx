@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { request } from '@/lib/api/client'
 
 // ── Types ──
 
@@ -81,17 +82,13 @@ export function BudgetPanel() {
     setLoading(true)
     try {
       const [budgetsRes, usageRes, alertsRes] = await Promise.all([
-        fetch('/api/budgets'),
-        fetch('/api/budgets/usage'),
-        fetch('/api/budgets/alerts'),
+        request<{ budgets?: Budget[] }>('/api/budgets'),
+        request<UsageData>('/api/budgets/usage'),
+        request<{ alerts?: BudgetAlert[] }>('/api/budgets/alerts'),
       ])
-      const budgetsData = await budgetsRes.json()
-      const usageData = await usageRes.json()
-      const alertsData = await alertsRes.json()
-
-      setBudgets(budgetsData.budgets || [])
-      setUsage(usageData)
-      setAlerts(alertsData.alerts || [])
+      setBudgets(budgetsRes.budgets || [])
+      setUsage(usageRes)
+      setAlerts(alertsRes.alerts || [])
     } catch (err) {
       toast({ title: '加载失败', description: String(err), variant: 'destructive' })
     } finally {

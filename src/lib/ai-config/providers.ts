@@ -1,0 +1,401 @@
+import { db } from '@/lib/db'
+import { PROVIDER_PRESETS, type AiCategory } from '@/lib/provider-presets'
+import { isPlaceholderKey } from './shared'
+
+// ============================================================
+// DB-backed provider config
+// ============================================================
+
+export interface ProviderConfig {
+  category: AiCategory
+  provider: string
+  name: string
+  apiKey: string
+  baseUrl: string
+  model: string
+  isActive: boolean
+}
+
+/**
+ * Load the active provider config for a given category from DB.
+ * Falls back to env vars if no DB config is active.
+ */
+
+// Map of EOL (end-of-life) model IDs to their recommended replacements.
+// When a stored DB record uses one of these, we transparently substitute the stable model.
+const EOL_MODEL_REPLACEMENTS: Record<string, string> = {
+  'z-ai/glm-5.1': 'meta/llama-3.3-70b-instruct',
+  'deepseek-ai/deepseek-v4-pro': 'meta/llama-3.3-70b-instruct',
+}
+
+function resolveModel(provider: string, storedModel: string, preset?: { defaultModel?: string }): string {
+  // If stored model exists and is NOT in the EOL list, use it
+  if (storedModel && !EOL_MODEL_REPLACEMENTS[storedModel]) {
+    return storedModel
+  }
+  // If stored model IS in the EOL list, replace it
+  if (storedModel && EOL_MODEL_REPLACEMENTS[storedModel]) {
+    console.warn(`[ai-config] Stored model '${storedModel}' for provider '${provider}' is EOL — substituting '${EOL_MODEL_REPLACEMENTS[storedModel]}'`)
+    return EOL_MODEL_REPLACEMENTS[storedModel]
+  }
+  // Fall back to preset default
+  return preset?.defaultModel || ''
+}
+
+export async function getActiveProvider(category: AiCategory): Promise<ProviderConfig | null> {
+  // Try DB first
+  const dbProvider = await db.aiProvider.findFirst({
+    where: { category, isActive: true },
+    orderBy: { sort: 'asc' },
+  })
+
+  // Check if the provider is explicitly set as active in DB
+  // Some providers (like z-ai-sdk) don't need an API key
+  const noKeyProviders: string[] = ['z-ai-sdk', 'edge-tts']
+
+  if (dbProvider) {
+    // Use DB record if it's active — even if apiKey is empty
+    // (apiKey may come from env vars, or the provider may not need one)
+    // Find preset for this provider to get defaults and env var fallbacks
+    const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === dbProvider.provider)
+    const needsNoKey = noKeyProviders.includes(dbProvider.provider)
+    const realDbKey = isPlaceholderKey(dbProvider.apiKey) ? '' : dbProvider.apiKey
+    const envApiKey = preset?.envKey ? (process.env[preset.envKey] || process.env[preset.envKey.toLowerCase()] || '') : ''
+    const realEnvKey = isPlaceholderKey(envApiKey) ? '' : envApiKey
+    // Only use this DB record if it has a non-placeholder apiKey, can fall back to env, or doesn't need one
+    if (realDbKey || realEnvKey || needsNoKey) {
+      return {
+        category,
+        provider: dbProvider.provider,
+        name: dbProvider.name || preset?.name || dbProvider.provider,
+        apiKey: realDbKey || realEnvKey,
+        baseUrl: dbProvider.baseUrl || preset?.defaultBaseUrl || '',
+        model: resolveModel(dbProvider.provider, dbProvider.model, preset),
+        isActive: true,
+      }
+    }
+  }
+
+  // Fallback: check env vars (only for providers that have env keys)
+  // Supports both uppercase and lowercase env var names
+  const presets = PROVIDER_PRESETS[category]
+  for (const preset of presets) {
+    if (!preset.envKey) continue
+    const rawApiKey = process.env[preset.envKey]
+      || process.env[preset.envKey.toLowerCase()]
+      || process.env[preset.envKey.toUpperCase()]
+      || (preset.provider === 'openrouter' ? process.env['OpenRouter_API_KEY'] : '')
+      || (preset.provider === 'sensenova' ? process.env['SENSENOVA_KEY'] : '')
+      || (preset.provider === 'mimo' ? process.env['MIMO_API_KEY'] : '')
+      || ''
+    // Skip placeholder keys so we fall through to the next configured provider
+    const apiKey = isPlaceholderKey(rawApiKey) ? '' : rawApiKey
+    if (apiKey) {
+      return {
+        category,
+        provider: preset.provider,
+        name: preset.name,
+        apiKey,
+        baseUrl: preset.defaultBaseUrl,
+        model: preset.defaultModel,
+        isActive: true,
+      }
+    }
+  }
+
+  // Fallback: for ALL categories, try z-ai-sdk (no API key required)
+  // This ensures the app works out-of-the-box without any configuration
+  const zAiPreset = PROVIDER_PRESETS[category]?.find((p) => p.provider === 'z-ai-sdk')
+  if (zAiPreset) {
+    return {
+      category,
+      provider: 'z-ai-sdk',
+      name: zAiPreset.name,
+      apiKey: '',  // No key needed
+      baseUrl: zAiPreset.defaultBaseUrl,
+      model: zAiPreset.defaultModel,
+      isActive: true,
+    }
+  }
+
+  return null
+}
+
+/**
+ * Check if a global (admin) default provider is active for a category.
+ * Used to inform non-admin users that they can use the platform default.
+ */
+export async function hasGlobalDefaultProvider(category: AiCategory): Promise<boolean> {
+  const provider = await getActiveProvider(category)
+  return provider !== null
+}
+
+/**
+ * Load the active provider config for a given category, with per-user override.
+ * Resolution order:
+ *   1. UserProvider (isActive=true) with non-empty apiKey → use user's own key
+ *   2. If UserProvider exists but apiKey is empty → skip, fall through
+ *   3. getActiveProvider() → AiProvider DB + env var fallback (platform default)
+ *
+ * This ensures:
+ *   - Users with their own key always use it (priority)
+ *   - Users without their own key automatically use the platform default
+ *   - Platform API keys are NEVER leaked through the UserProvider path
+ */
+export async function getActiveProviderForUser(category: AiCategory, userId?: string): Promise<ProviderConfig | null> {
+  // 1. If userId provided, check for user-level active provider first
+  if (userId) {
+    const userProvider = await db.userProvider.findFirst({
+      where: { userId, category, isActive: true },
+    })
+    // Only use UserProvider if it has a non-empty, non-placeholder apiKey
+    // If apiKey is empty or a placeholder, skip it and fall through to global getActiveProvider()
+    // This ensures platform keys are never leaked through the user path
+    if (userProvider && userProvider.apiKey && !isPlaceholderKey(userProvider.apiKey)) {
+      const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === userProvider.provider)
+      return {
+        category,
+        provider: userProvider.provider,
+        name: preset?.name ?? userProvider.provider,
+        apiKey: userProvider.apiKey,
+        baseUrl: userProvider.baseUrl || preset?.defaultBaseUrl || '',
+        model: resolveModel(userProvider.provider, userProvider.model, preset),
+        isActive: true,
+      }
+    }
+  }
+  // 2. Fallback to global getActiveProvider (AiProvider DB + env vars)
+  return getActiveProvider(category)
+}
+
+/**
+ * Get all provider configs for a category (for settings UI).
+ */
+export async function getAllProviders(category: AiCategory): Promise<ProviderConfig[]> {
+  const dbProviders = await db.aiProvider.findMany({
+    where: { category },
+    orderBy: { sort: 'asc' },
+  })
+
+  // Merge with presets
+  const presets = PROVIDER_PRESETS[category]
+  const result: ProviderConfig[] = []
+
+  for (const preset of presets) {
+    const existing = dbProviders.find((p) => p.provider === preset.provider)
+    // Use || instead of ?? because Prisma stores '' (empty string) not null
+    // ?? treats '' as a real value and won't fall back to preset defaults
+    // Support both uppercase and lowercase env var names
+    const envApiKey = (() => {
+      if (!preset.envKey) return ''
+      const val = process.env[preset.envKey] || process.env[preset.envKey.toLowerCase()] || process.env[preset.envKey.toUpperCase()]
+      if (val) return val
+      // Fallback: try OpenRouter_API_KEY for openrouter provider
+      if (preset.provider === 'openrouter' && process.env['OpenRouter_API_KEY']) {
+        return process.env['OpenRouter_API_KEY']
+      }
+      // Fallback: try SENSENOVA_KEY for sensenova provider (legacy env var name)
+      if (preset.provider === 'sensenova' && process.env['SENSENOVA_KEY']) {
+        return process.env['SENSENOVA_KEY']
+      }
+      // Fallback: try MIMO_API_KEY for mimo provider (case-insensitive)
+      if (preset.provider === 'mimo' && process.env['MIMO_API_KEY']) {
+        return process.env['MIMO_API_KEY']
+      }
+      return ''
+    })()
+    result.push({
+      category,
+      provider: preset.provider,
+      name: existing?.name || preset.name,
+      apiKey: existing?.apiKey || envApiKey,
+      baseUrl: existing?.baseUrl || preset.defaultBaseUrl,
+      model: existing?.model || preset.defaultModel,
+      isActive: existing?.isActive ?? false,
+    })
+  }
+
+  // Add any custom DB providers not in presets
+  for (const dbP of dbProviders) {
+    if (!presets.some((p) => p.provider === dbP.provider)) {
+      result.push({
+        category,
+        provider: dbP.provider,
+        name: dbP.name,
+        apiKey: dbP.apiKey,
+        baseUrl: dbP.baseUrl,
+        model: dbP.model,
+        isActive: dbP.isActive,
+      })
+    }
+  }
+
+  return result
+}
+
+/**
+ * Save provider config to DB (upsert).
+ */
+export async function saveProviderConfig(config: ProviderConfig): Promise<void> {
+  await db.aiProvider.upsert({
+    where: {
+      category_provider: {
+        category: config.category,
+        provider: config.provider,
+      },
+    },
+    create: {
+      category: config.category,
+      provider: config.provider,
+      name: config.name,
+      apiKey: config.apiKey,
+      baseUrl: config.baseUrl,
+      model: config.model,
+      isActive: config.isActive,
+    },
+    update: {
+      name: config.name,
+      apiKey: config.apiKey,
+      baseUrl: config.baseUrl,
+      model: config.model,
+      isActive: config.isActive,
+    },
+  })
+}
+
+/**
+ * Get existing provider config from DB (for merge during save).
+ * Returns null if not found in DB.
+ */
+export async function getExistingProviderConfig(
+  category: AiCategory,
+  provider: string
+): Promise<ProviderConfig | null> {
+  const dbProvider = await db.aiProvider.findUnique({
+    where: {
+      category_provider: { category, provider },
+    },
+  })
+  if (!dbProvider) return null
+  return {
+    category,
+    provider: dbProvider.provider,
+    name: dbProvider.name,
+    apiKey: dbProvider.apiKey,
+    baseUrl: dbProvider.baseUrl,
+    model: dbProvider.model,
+    isActive: dbProvider.isActive,
+  }
+}
+
+/**
+ * Set only one active provider per category (deactivate others).
+ */
+export async function setActiveProvider(category: AiCategory, provider: string): Promise<void> {
+  await db.$transaction([
+    db.aiProvider.updateMany({
+      where: { category },
+      data: { isActive: false },
+    }),
+    db.aiProvider.upsert({
+      where: {
+        category_provider: {
+          category,
+          provider,
+        },
+      },
+      create: {
+        category,
+        provider,
+        name: PROVIDER_PRESETS[category]?.find((p) => p.provider === provider)?.name || provider,
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS[category]?.find((p) => p.provider === provider)?.defaultBaseUrl || '',
+        model: PROVIDER_PRESETS[category]?.find((p) => p.provider === provider)?.defaultModel || '',
+        isActive: true,
+      },
+      update: {
+        isActive: true,
+      },
+    }),
+  ])
+}
+
+/**
+ * Auto-initialize default providers from environment variables.
+ * Called on first deployment or when no providers are configured.
+ * Only activates providers that have API keys available (from DB or env vars).
+ */
+export async function autoInitProviders(): Promise<string[]> {
+  const initialized: string[] = []
+
+  // Check if any LLM provider is already active in DB
+  const activeLlm = await db.aiProvider.findFirst({
+    where: { category: 'llm', isActive: true },
+  })
+
+  // If no LLM is active, auto-configure from env var
+  if (!activeLlm) {
+    // Try SenseNova first (商汤日日新 — DeepSeek V4 Flash 限时免费)
+    const sensenovaKey = process.env.SENSENOVA_KEY || process.env.sensenova_key || ''
+    const sensenovaPreset = PROVIDER_PRESETS.llm.find((p) => p.provider === 'sensenova')
+
+    if (sensenovaPreset && sensenovaKey) {
+      await saveProviderConfig({
+        category: 'llm',
+        provider: 'sensenova',
+        name: sensenovaPreset.name,
+        apiKey: sensenovaKey,
+        baseUrl: sensenovaPreset.defaultBaseUrl,
+        model: sensenovaPreset.defaultModel,
+        isActive: true,
+      })
+      initialized.push(`llm:sensenova (${sensenovaPreset.name})`)
+    } else {
+      // Fallback: try OpenRouter
+      const openrouterKey = process.env.OPENROUTER_API_KEY || process.env.OpenRouter_API_KEY || ''
+      const preset = PROVIDER_PRESETS.llm.find((p) => p.provider === 'openrouter')
+
+      if (preset && openrouterKey) {
+        await saveProviderConfig({
+          category: 'llm',
+          provider: 'openrouter',
+          name: preset.name,
+          apiKey: openrouterKey,
+          baseUrl: preset.defaultBaseUrl,
+          model: preset.defaultModel,
+          isActive: true,
+        })
+        initialized.push(`llm:openrouter (${preset.name})`)
+      }
+    }
+  }
+
+  // Auto-init other categories if no active provider exists and env keys are set
+  const otherCategories: AiCategory[] = ['image', 'video', 'tts']
+  for (const cat of otherCategories) {
+    const activeCat = await db.aiProvider.findFirst({
+      where: { category: cat, isActive: true },
+    })
+    if (activeCat) continue
+
+    // Check each preset for this category
+    for (const preset of PROVIDER_PRESETS[cat]) {
+      if (preset.envKey && process.env[preset.envKey]) {
+        await saveProviderConfig({
+          category: cat,
+          provider: preset.provider,
+          name: preset.name,
+          apiKey: process.env[preset.envKey]!,
+          baseUrl: preset.defaultBaseUrl,
+          model: preset.defaultModel,
+          isActive: true,
+        })
+        initialized.push(`${cat}:${preset.provider} (${preset.name})`)
+        break // Only activate the first one with an env key
+      }
+    }
+  }
+
+  return initialized
+}
+
