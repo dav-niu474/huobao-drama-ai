@@ -315,11 +315,12 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         await handleSaveProvider({
                           category: data.category, provider: data.provider, name: data.name,
                           apiKey: data.apiKey || providersData[data.category]?.find((p) => p.provider === data.provider)?.apiKey || '',
-                          baseUrl: data.baseUrl, model: data.model, isActive: true,
+                          baseUrl: data.baseUrl, model: data.model, protocol: data.protocol, models: data.models, isActive: true,
                         })
                       } else {
                         await handleSaveUserProvider({
                           ...data,
+                          protocol: data.protocol, models: data.models,
                           apiKey: data.apiKey || userProvidersData[data.category]?.find((p) => p.provider === data.provider)?.apiKey || '',
                           isActive: true,
                         })
