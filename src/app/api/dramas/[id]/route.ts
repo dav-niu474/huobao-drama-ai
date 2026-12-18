@@ -72,7 +72,7 @@ export async function GET(
           select: {
             id: true, dramaId: true, name: true, role: true, gender: true,
             age: true, appearance: true, personality: true, voiceStyle: true,
-            voiceId: true, imagePrompt: true, imageUrl: true, assetId: true,
+            voiceId: true, imagePrompt: true, imageUrl: true, frontImageUrl: true, sideImageUrl: true, backImageUrl: true, assetId: true,
             styleLock: true, lockedReferenceImage: true, visualFingerprint: true,
             episodeIds: true, createdAt: true, updatedAt: true,
           },

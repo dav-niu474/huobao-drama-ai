@@ -47,6 +47,8 @@ function userProviderToConfig(up: {
   isActive: boolean
   protocol?: string | null
   models?: string | null
+  imageUnitPrice?: number | null
+  imagePriceCurrency?: string | null
 }): ProviderConfig {
   const preset = PROVIDER_PRESETS[up.category as AiCategory]?.find(
     (p) => p.provider === up.provider
@@ -62,6 +64,8 @@ function userProviderToConfig(up: {
     isActive: up.isActive,
     protocol: up.protocol || undefined,
     models: up.models,
+    imageUnitPrice: up.imageUnitPrice,
+    imagePriceCurrency: up.imagePriceCurrency,
   }
 }
 
@@ -140,7 +144,7 @@ export async function POST(request: NextRequest) {
     if (auth.error) return auth.error
 
     const data = await request.json()
-    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models } = data
+    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models, imageUnitPrice, imagePriceCurrency } = data
 
     if (!category || !provider) {
       return NextResponse.json(
@@ -198,6 +202,8 @@ export async function POST(request: NextRequest) {
         isActive: isActive ?? false,
         protocol: protocol ?? null,
         models: models === undefined ? null : (typeof models === 'string' ? models : JSON.stringify(models)),
+        imageUnitPrice: imageUnitPrice ?? null,
+        imagePriceCurrency: imagePriceCurrency ?? '¥',
       },
       update: {
         name: name !== undefined ? (name || provider) : undefined,
@@ -207,6 +213,8 @@ export async function POST(request: NextRequest) {
         isActive: isActive !== undefined ? isActive : undefined,
         protocol: protocol !== undefined ? String(protocol) : undefined,
         models: models !== undefined ? (typeof models === 'string' ? models : JSON.stringify(models)) : undefined,
+        imageUnitPrice: imageUnitPrice !== undefined ? (imageUnitPrice === null || imageUnitPrice === '' ? null : Number(imageUnitPrice)) : undefined,
+        imagePriceCurrency: imagePriceCurrency !== undefined ? (imagePriceCurrency || '¥') : undefined,
       },
     }
     try {

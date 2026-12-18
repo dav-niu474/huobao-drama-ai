@@ -216,6 +216,7 @@ export function EpisodeWorkspaceMainTabContent(workspaceProps: EpisodeWorkspaceM
                 handleGenerateAllCharImages={handleGenerateAllCharImages}
                 handleUpload={handleUpload}
                 handleCopy={handleCopy}
+                onRefresh={fetchEpisode}
               />
             )}
             {settingsTab === 'scenes' && (

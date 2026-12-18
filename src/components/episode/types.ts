@@ -236,6 +236,7 @@ export interface CharImagesPanelProps {
   handleGenerateAllCharImages?: (onlyIds?: string[]) => Promise<void>
   handleUpload: (file: File, options: UploadOptions, fieldKey: string) => Promise<void>
   handleCopy: (text: string, fieldId: string) => Promise<void>
+  onRefresh?: () => Promise<void>
 }
 
 export interface SceneImagesPanelProps {

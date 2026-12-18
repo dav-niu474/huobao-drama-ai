@@ -11,6 +11,7 @@ import { useEpisodeWorkspace } from '@/components/episode-workspace/use-episode-
 import { EpisodeWorkspaceMainTabContent } from '@/components/episode-workspace/main-tab-content'
 import type { PipelineStepKey } from '@/components/episode/types'
 import { panelVariants } from '@/components/episode/helpers'
+import { ImageCostConfirmDialog } from '@/components/image-cost-confirm'
 
 export function EpisodeWorkspace() {
   const {
@@ -126,11 +127,11 @@ export function EpisodeWorkspace() {
       </div>
 
       {/* ── Bottom: 管线进度 + 下一步引导 ──────────────────── */}
-      <div className="flex-shrink-0 border-t border-neutral-800/70 bg-neutral-950 px-4 py-1.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] text-neutral-500 shrink-0">管线进度</span>
-            <div className="w-24 sm:w-40 h-1 bg-neutral-800 rounded-full overflow-hidden shrink-0">
+      <div className="flex-shrink-0 border-t border-neutral-800/70 bg-neutral-950 px-3 py-2 sm:px-4">
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-[11px] text-neutral-500">管线进度</span>
+            <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-neutral-800 sm:w-40">
               <motion.div
                 className="h-full bg-lime-300 rounded-full"
                 initial={{ width: 0 }}
@@ -138,24 +139,24 @@ export function EpisodeWorkspace() {
                 transition={{ duration: 0.5 }}
               />
             </div>
-            <span className="text-[10px] text-neutral-600 shrink-0">
+            <span className="shrink-0 text-[11px] text-neutral-600">
               {pipelineCompletedCount}/{pipelineTotalCount}
             </span>
           </div>
-          {nextAction && (
+          {nextAction && nextAction.tab !== mainTab && (
             <Button
               size="sm"
-              variant="ghost"
               onClick={() => setMainTab(nextAction.tab)}
-              className="h-6 px-2 text-[10px] gap-1 text-lime-300 hover:text-lime-200 hover:bg-lime-300/10"
+              className="h-9 max-w-[58vw] shrink-0 gap-1 bg-lime-300 px-4 text-sm font-medium text-neutral-950 hover:bg-lime-200 sm:max-w-none"
             >
-              下一步：{nextAction.label}
-              <ChevronRight className="size-3" />
+              <span className="truncate whitespace-nowrap">下一步：{nextAction.label}</span>
+              <ChevronRight className="size-4" />
             </Button>
           )}
         </div>
       </div>
 
+      <ImageCostConfirmDialog />
       <ResultDialog state={resultDialog} onClose={() => setResultDialog(EMPTY_RESULT_DIALOG)} />
       <Dialog open={pendingNav !== null} onOpenChange={open => { if (!open) setPendingNav(null) }}>
         <DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>有未保存的修改</DialogTitle><DialogDescription>当前集的剧本或小说内容尚未保存。继续操作将丢失这些修改，可选择先保存。</DialogDescription></DialogHeader>

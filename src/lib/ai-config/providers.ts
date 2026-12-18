@@ -16,6 +16,8 @@ export interface ProviderConfig {
   isActive: boolean
   protocol?: string
   models?: string | null
+  imageUnitPrice?: number | null
+  imagePriceCurrency?: string | null
 }
 
 /**
@@ -77,6 +79,8 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
         isActive: true,
         protocol: extendedProvider.protocol || undefined,
         models: extendedProvider.models,
+        imageUnitPrice: dbProvider.imageUnitPrice,
+        imagePriceCurrency: dbProvider.imagePriceCurrency,
       }
     }
   }
@@ -162,6 +166,8 @@ export async function getActiveProviderForUser(category: AiCategory, userId?: st
         baseUrl: userProvider.baseUrl || preset?.defaultBaseUrl || '',
         model: resolveModel(userProvider.provider, userProvider.model, preset),
         isActive: true,
+        imageUnitPrice: userProvider.imageUnitPrice,
+        imagePriceCurrency: userProvider.imagePriceCurrency,
       }
     }
     // Empty-key active row = the user's persisted Models choice of a platform
@@ -203,6 +209,8 @@ async function resolvePlatformProvider(category: AiCategory, providerSlug: strin
     isActive: true,
     protocol: global?.protocol || undefined,
     models: global?.models,
+    imageUnitPrice: global?.imageUnitPrice,
+    imagePriceCurrency: global?.imagePriceCurrency,
   }
 }
 
@@ -237,7 +245,7 @@ export async function getProviderForUserSelection(category: AiCategory, selectio
     const up = await db.userProvider.findUnique({ where: { userId_category_provider: { userId, category, provider: selection.provider } } }) as any
     if (up?.apiKey && !isPlaceholderKey(up.apiKey)) {
       const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === up.provider)
-      return { category, provider: up.provider, name: up.name || preset?.name || up.provider, apiKey: up.apiKey, baseUrl: up.baseUrl || preset?.defaultBaseUrl || '', model: selection.model || resolveModel(up.provider, up.model, preset), isActive: true, protocol: up.protocol || undefined, models: up.models }
+      return { category, provider: up.provider, name: up.name || preset?.name || up.provider, apiKey: up.apiKey, baseUrl: up.baseUrl || preset?.defaultBaseUrl || '', model: selection.model || resolveModel(up.provider, up.model, preset), isActive: true, protocol: up.protocol || undefined, models: up.models, imageUnitPrice: up.imageUnitPrice, imagePriceCurrency: up.imagePriceCurrency }
     }
   }
   return resolvePlatformProvider(category, selection.provider, selection.model, userId)
@@ -339,6 +347,8 @@ export async function saveProviderConfig(config: ProviderConfig): Promise<void> 
       baseUrl: config.baseUrl,
       model: config.model,
       isActive: config.isActive,
+      imageUnitPrice: config.imageUnitPrice ?? null,
+      imagePriceCurrency: config.imagePriceCurrency ?? '¥',
     },
     update: {
       name: config.name,
@@ -346,6 +356,8 @@ export async function saveProviderConfig(config: ProviderConfig): Promise<void> 
       baseUrl: config.baseUrl,
       model: config.model,
       isActive: config.isActive,
+      imageUnitPrice: config.imageUnitPrice,
+      imagePriceCurrency: config.imagePriceCurrency,
     },
   })
 }
@@ -372,6 +384,8 @@ export async function getExistingProviderConfig(
     baseUrl: dbProvider.baseUrl,
     model: dbProvider.model,
     isActive: dbProvider.isActive,
+    imageUnitPrice: dbProvider.imageUnitPrice,
+    imagePriceCurrency: dbProvider.imagePriceCurrency,
   }
 }
 

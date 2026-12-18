@@ -1,20 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { Check, ChevronDown, Copy, Loader2, Send, X } from 'lucide-react'
+import { Check, Copy, Loader2, Send, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
-import { DURATIONS } from './script-parser'
 import type { ScriptStudioProps } from './types'
 
 type ScriptStudioFooterProps = Pick<
   ScriptStudioProps,
-  'episode' | 'onSaveDraft' | 'generating' | 'saving' | 'onGenerate'
+  'episode' | 'onSaveDraft' | 'saving'
 > & {
   answer: string | null
   copied: boolean
@@ -24,17 +15,12 @@ type ScriptStudioFooterProps = Pick<
   setQuestion: Dispatch<SetStateAction<string>>
   chatting: boolean
   handleAsk: () => Promise<void>
-  hasScript: boolean
-  lastDuration: string
-  setLastDuration: Dispatch<SetStateAction<string>>
 }
 
 export function ScriptStudioFooter({
   episode,
   onSaveDraft,
-  generating,
   saving,
-  onGenerate,
   answer,
   copied,
   handleCopyAnswer,
@@ -43,9 +29,6 @@ export function ScriptStudioFooter({
   setQuestion,
   chatting,
   handleAsk,
-  hasScript,
-  lastDuration,
-  setLastDuration,
 }: ScriptStudioFooterProps) {
   return (
     <footer className="shrink-0 border-t border-neutral-800/70 bg-neutral-950/90 px-3 py-2">
@@ -94,7 +77,7 @@ export function ScriptStudioFooter({
             }}
             placeholder="问问当前剧本、角色或分镜..."
             aria-label="向 AI 助手提问"
-            className="w-full rounded-full border border-neutral-800 bg-neutral-900/70 px-4 py-2 pr-10 text-sm text-neutral-200 outline-none transition-colors placeholder:text-neutral-600 focus:border-lime-300/50"
+            className="h-9 w-full rounded-full border border-neutral-800 bg-neutral-900/70 px-4 pr-10 text-sm text-neutral-200 outline-none transition-colors placeholder:text-neutral-600 focus:border-lime-300/50"
           />
           <button
             type="button"
@@ -113,59 +96,11 @@ export function ScriptStudioFooter({
             variant="outline"
             onClick={() => void onSaveDraft()}
             disabled={saving}
-            className="gap-1.5 border-neutral-700 bg-transparent text-neutral-200 hover:bg-neutral-800 hover:text-neutral-100"
+            className="h-9 gap-1.5 border-neutral-700 bg-transparent text-neutral-200 hover:bg-neutral-800 hover:text-neutral-100"
           >
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             保存草稿
           </Button>
-          <div className="flex items-center">
-            <Button
-              onClick={() => void onGenerate({ duration: lastDuration, instruction: '' })}
-              disabled={generating}
-              className="gap-1.5 rounded-r-none bg-lime-300 pr-3 font-medium text-neutral-950 hover:bg-lime-200"
-            >
-              {generating ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" />
-                  生成中
-                </>
-              ) : hasScript ? (
-                '重新确认剧本'
-              ) : (
-                '生成剧本'
-              )}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  disabled={generating}
-                  aria-label="选择目标时长"
-                  className="rounded-l-none border-l border-neutral-950/30 bg-lime-300 px-1.5 text-neutral-950 hover:bg-lime-200"
-                >
-                  <ChevronDown className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="border-neutral-800 bg-neutral-900 text-neutral-200">
-                <DropdownMenuLabel className="text-xs font-normal text-neutral-500">目标时长</DropdownMenuLabel>
-                {DURATIONS.map((d) => (
-                  <DropdownMenuItem
-                    key={d.value}
-                    className={cn(
-                      'gap-2 text-xs focus:bg-neutral-800 focus:text-neutral-100',
-                      d.value === lastDuration && 'text-lime-300'
-                    )}
-                    onClick={() => {
-                      setLastDuration(d.value)
-                      void onGenerate({ duration: d.value, instruction: '' })
-                    }}
-                  >
-                    {d.value === lastDuration ? <Check className="size-3" /> : <span className="size-3" />}
-                    {d.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
         </div>
       </div>
     </footer>

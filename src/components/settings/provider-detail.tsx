@@ -93,7 +93,7 @@ export function ProviderDetailView({
   userProvidersData: Record<string, ProviderConfig[]>
   presets: Record<AiCategory, ProviderPreset[]>
   isAdmin: boolean
-  onSave: (data: { category: AiCategory; provider: string; name: string; apiKey: string; baseUrl: string; model: string; protocol: string; models?: string }) => Promise<void>
+  onSave: (data: { category: AiCategory; provider: string; name: string; apiKey: string; baseUrl: string; model: string; protocol: string; models?: string; imageUnitPrice?: number | null; imagePriceCurrency?: string }) => Promise<void>
   onEdit: () => void
   onTest: () => Promise<{ success: boolean; model?: string; error?: string; responsePreview?: string } | null>
   onDelete: () => Promise<void>
@@ -154,6 +154,8 @@ export function ProviderDetailView({
   const [discovering, setDiscovering] = useState(false)
   const [discoverError, setDiscoverError] = useState('')
   const [models, setModels] = useState<ProviderModelEntry[]>(parseStoredModels(userProvider?.models || platformProvider?.models))
+  const [imagePrice, setImagePrice] = useState(() => { const v = userProvider?.imageUnitPrice ?? platformProvider?.imageUnitPrice; return v === null || v === undefined ? '' : String(v) })
+  const [imageCurrency, setImageCurrency] = useState(userProvider?.imagePriceCurrency || platformProvider?.imagePriceCurrency || '¥')
   const [baseUrl, setBaseUrl] = useState(userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '')
   const protocol = userProvider?.protocol || platformProvider?.protocol || supplierPreset?.protocol || (provider === 'anthropic' || preset?.defaultBaseUrl?.includes('anthropic') ? 'anthropic' : 'openai')
   const actions = providerDetailActions({ hasKey: Boolean(apiKeyInput.trim()), configured: status === 'connected', baseUrl, custom: isCustom, saving, testing, discovering })
@@ -164,6 +166,9 @@ export function ProviderDetailView({
     setBaseUrl(userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '')
     setModels(parseStoredModels(userProvider?.models || platformProvider?.models))
     setDiscoverError('')
+    const v = userProvider?.imageUnitPrice ?? platformProvider?.imageUnitPrice
+    setImagePrice(v === null || v === undefined ? '' : String(v))
+    setImageCurrency(userProvider?.imagePriceCurrency || platformProvider?.imagePriceCurrency || '¥')
   }, [providerKey, defaultModel])
 
   const handleTest = async () => {
@@ -203,7 +208,7 @@ export function ProviderDetailView({
   const handleSave = async () => {
     setSaving(true)
     try {
-      await onSave({ category, provider, name: displayName, apiKey: apiKeyInput.trim(), baseUrl, model: selectedModel || models.find(m=>m.enabled)?.id || '', protocol, models: models.length ? JSON.stringify(models) : undefined })
+      await onSave({ category, provider, name: displayName, apiKey: apiKeyInput.trim(), baseUrl, model: selectedModel || models.find(m=>m.enabled)?.id || '', protocol, models: models.length ? JSON.stringify(models) : undefined, imageUnitPrice: imagePrice.trim() === '' ? null : Number(imagePrice), imagePriceCurrency: imageCurrency.trim() || '¥' })
     } finally {
       setSaving(false)
     }
@@ -284,6 +289,13 @@ export function ProviderDetailView({
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">API Key</span>
               <Input type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder={hasKey ? `已配置（${apiKeyDisplay}），留空不修改` : '请输入 API Key'} className="col-span-2 h-8 text-xs" />
+            </div>
+            <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
+              <span className="text-muted-foreground">图片单价（每张）</span>
+              <div className="col-span-2 flex items-center gap-2">
+                <Input value={imageCurrency} onChange={e=>setImageCurrency(e.target.value)} className="h-8 w-14 text-xs" aria-label="币种符号" />
+                <Input type="number" min="0" step="0.0001" value={imagePrice} onChange={e=>setImagePrice(e.target.value)} className="h-8 flex-1 text-xs" placeholder="未配置则只显示张数，如 0.05" />
+              </div>
             </div>
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">Env Variable</span>

@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await request.json()
-    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models } = data
+    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models, imageUnitPrice, imagePriceCurrency } = data
 
     if (!category || !provider) {
       return NextResponse.json(
@@ -117,12 +117,14 @@ export async function POST(request: NextRequest) {
         model: model !== undefined ? (model || existing?.model || '') : (existing?.model || ''),
         isActive: isActive ?? existing?.isActive ?? false,
       })
-      if (protocol !== undefined || models !== undefined) {
+      if (protocol !== undefined || models !== undefined || imageUnitPrice !== undefined || imagePriceCurrency !== undefined) {
         await db.aiProvider.update({
           where: { category_provider: { category, provider } },
           data: {
             ...(protocol !== undefined ? { protocol: String(protocol) } : {}),
             ...(models !== undefined ? { models: typeof models === 'string' ? models : JSON.stringify(models) } : {}),
+            ...(imageUnitPrice !== undefined ? { imageUnitPrice: imageUnitPrice === null || imageUnitPrice === '' ? null : Number(imageUnitPrice) } : {}),
+            ...(imagePriceCurrency !== undefined ? { imagePriceCurrency: imagePriceCurrency || '¥' } : {}),
           },
         })
       }

@@ -3,6 +3,14 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AgentExecutionPanel, type AgentExecutionPanelProps, type AgentLogEntry } from '@/components/agent-execution-panel'
 import { buildExecutionRows } from '@/lib/agent-execution-view'
+import { oneLine, stripMarkdown } from '@/components/agent-execution/formatters'
+
+describe('markdown summaries', () => {
+  it('removes Markdown decoration before truncating', () => {
+    expect(stripMarkdown('## 场景 **完成**\n| 角色 | 场景 |\n| --- | --- |')).toContain('场景 完成')
+    expect(oneLine('## 场景 **完成**')).toBe('场景 完成')
+  })
+})
 
 const call = (id: string, stepNumber = 1, timestamp = 1000): AgentLogEntry => ({
   id, type: 'tool_call', message: '调用工具: save_script', timestamp, stepNumber,

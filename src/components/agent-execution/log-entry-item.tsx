@@ -5,7 +5,8 @@ import { AlertCircle, Brain, Check, ChevronRight, FileText, Loader2, Play, Wrenc
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 import type { AgentLogEntry } from './types'
-import { formatDetails, formatTime, oneLine, TOOL_DISPLAY_NAMES, toolSummary } from './formatters'
+import { formatDetails, formatTime, isJsonText, oneLine, TOOL_DISPLAY_NAMES, toolSummary } from './formatters'
+import { MarkdownText } from '../markdown-text'
 
 /** A compact, keyboard-accessible row. Details only mount on expansion. */
 export function ExecutionRow({ icon, label, summary, meta, details, failed = false }: {
@@ -79,7 +80,7 @@ export function LogEntryItem({ entry, result, isRunning, now, startTimestamp, ha
   const icon = failed ? <AlertCircle /> : thinking ? <Brain /> : entry.type === 'starting' ? <Play /> : entry.type === 'completed' || entry.type === 'tool_result' ? <Check /> : <FileText />
   const details = entry.toolResult
     ? () => <DetailText>{formatDetails(entry.toolResult?.error ?? entry.toolResult?.result ?? entry.message)}</DetailText>
-    : text && !(entry.type === 'completed' && hasResultSummary) ? () => <DetailText>{text}</DetailText> : undefined
+    : text && !(entry.type === 'completed' && hasResultSummary) ? () => isJsonText(text) ? <DetailText>{text}</DetailText> : <MarkdownText>{text}</MarkdownText> : undefined
   return <ExecutionRow icon={icon} label={labels[entry.type] || '记录'} summary={summary} failed={failed}
     meta={<>{step}<span>{thinking && entry.isStreamingThinking && isRunning ? '生成中' : '+' + formatTime(entry.timestamp - startTimestamp)}</span></>}
     details={details}
