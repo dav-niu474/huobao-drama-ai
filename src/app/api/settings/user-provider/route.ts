@@ -201,9 +201,9 @@ export async function POST(request: NextRequest) {
       },
       update: {
         name: name !== undefined ? (name || provider) : undefined,
-        apiKey: apiKey !== undefined ? apiKey : undefined,
+        apiKey: apiKey !== undefined ? (apiKey || undefined) : undefined,
         baseUrl: baseUrl !== undefined ? baseUrl : undefined,
-        model: model !== undefined ? model : undefined,
+        model: model !== undefined ? (model || undefined) : undefined,
         isActive: isActive !== undefined ? isActive : undefined,
         protocol: protocol !== undefined ? String(protocol) : undefined,
         models: models !== undefined ? (typeof models === 'string' ? models : JSON.stringify(models)) : undefined,

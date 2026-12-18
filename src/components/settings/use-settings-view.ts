@@ -190,6 +190,8 @@ export function useSettingsView() {
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
           model: config.model,
+          protocol: config.protocol,
+          models: config.models,
           isActive: config.isActive,
         })
         updateProvidersFromResponse(result.providers)
@@ -209,7 +211,7 @@ export function useSettingsView() {
 
   // Handle saving user provider config
   const handleSaveUserProvider = useCallback(
-    async (data: { category: string; provider: string; name?: string; apiKey: string; baseUrl?: string; model?: string; isActive?: boolean }) => {
+    async (data: { category: string; provider: string; name?: string; apiKey: string; baseUrl?: string; model?: string; isActive?: boolean; protocol?: string; models?: string }) => {
       const key = `${data.category}-${data.provider}`
       setSavingUserProvider(key)
       try {

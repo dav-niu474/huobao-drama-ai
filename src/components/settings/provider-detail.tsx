@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset, type ModelOption } from '@/lib/api'
 import { PROVIDER_PRESETS, SUPPLIER_PRESETS } from '@/lib/provider-presets'
-import { parseStoredModels } from '@/lib/provider-models'
+import { humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
+import { providerDetailActions } from '@/lib/provider-detail-actions'
 import { inferModelType, getTypeTagColor } from '@/lib/model-type-detection'
 import { useToast } from '@/hooks/use-toast'
 import { Card, CardContent } from '@/components/ui/card'
@@ -92,7 +93,7 @@ export function ProviderDetailView({
   userProvidersData: Record<string, ProviderConfig[]>
   presets: Record<AiCategory, ProviderPreset[]>
   isAdmin: boolean
-  onSave: (data: { category: AiCategory; provider: string; name: string; apiKey: string; baseUrl: string; model: string }) => Promise<void>
+  onSave: (data: { category: AiCategory; provider: string; name: string; apiKey: string; baseUrl: string; model: string; protocol: string; models?: string }) => Promise<void>
   onEdit: () => void
   onTest: () => Promise<{ success: boolean; model?: string; error?: string; responsePreview?: string } | null>
   onDelete: () => Promise<void>
@@ -150,18 +151,41 @@ export function ProviderDetailView({
   const [apiKeyInput, setApiKeyInput] = useState('')
   const [selectedModel, setSelectedModel] = useState(defaultModel ?? '')
   const [saving, setSaving] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [discoverError, setDiscoverError] = useState('')
+  const [models, setModels] = useState<ProviderModelEntry[]>(parseStoredModels(userProvider?.models || platformProvider?.models))
+  const [baseUrl, setBaseUrl] = useState(userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '')
+  const protocol = userProvider?.protocol || platformProvider?.protocol || supplierPreset?.protocol || (provider === 'anthropic' || preset?.defaultBaseUrl?.includes('anthropic') ? 'anthropic' : 'openai')
+  const actions = providerDetailActions({ hasKey: Boolean(apiKeyInput.trim()), configured: status === 'connected', baseUrl, custom: isCustom, saving, testing, discovering })
 
   useEffect(() => {
     setSelectedModel(defaultModel ?? '')
     setApiKeyInput('')
+    setBaseUrl(userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '')
+    setModels(parseStoredModels(userProvider?.models || platformProvider?.models))
+    setDiscoverError('')
   }, [providerKey, defaultModel])
 
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
     try {
-      const result = await onTest()
+      let result
+      if (apiKeyInput.trim()) {
+        let usable = models.filter(m => m.enabled)
+        if (!usable.length) {
+          const discovered = await api.settings.discoverModels(baseUrl, apiKeyInput.trim(), protocol)
+          const merged = mergeDiscoveredModels(models, discovered.models)
+          setModels(merged)
+          usable = merged.filter(m => m.enabled)
+          if (!usable.length) { const llm = merged.find(m => m.capabilities.includes('llm')); if (llm) { usable = [llm]; setModels(merged.map(m => m.id === llm.id ? {...m, enabled:true} : m)) } }
+        }
+        if (!usable.length) throw new Error('未能获取语言模型，请检查 Base URL 和 API Key 后重试')
+        const testModel = usable.find(m => m.id === selectedModel) ?? usable.find(m => m.capabilities.includes('llm')) ?? usable[0]
+        result = await api.settings.testConnection(baseUrl, apiKeyInput.trim(), testModel.id, protocol, usable.map(m => ({id:m.id,type:m.capabilities[0]})))
+      } else result = await onTest()
       if (result) setTestResult(result)
+    } catch (err) { setTestResult({success:false,error:humanizeDiscoverError(err)})
     } finally {
       setTesting(false)
     }
@@ -179,19 +203,23 @@ export function ProviderDetailView({
   const handleSave = async () => {
     setSaving(true)
     try {
-      await onSave({ category, provider, name: displayName, apiKey: apiKeyInput.trim(), baseUrl, model: selectedModel })
+      await onSave({ category, provider, name: displayName, apiKey: apiKeyInput.trim(), baseUrl, model: selectedModel || models.find(m=>m.enabled)?.id || '', protocol, models: models.length ? JSON.stringify(models) : undefined })
     } finally {
       setSaving(false)
     }
   }
 
-  const protocolLabel = preset?.provider === 'custom'
+  const protocolLabel = protocol === 'custom'
     ? 'Custom'
-    : preset?.defaultBaseUrl?.includes('anthropic')
+    : protocol === 'anthropic'
       ? 'Anthropic'
       : 'OpenAI'
 
-  const baseUrl = userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '—'
+  const handleDiscover = async () => {
+    setDiscovering(true); setDiscoverError('')
+    try { const result = await api.settings.discoverModels(baseUrl, apiKeyInput.trim(), protocol); const merged = mergeDiscoveredModels(models, result.models); setModels(merged); if (!result.models.length) setDiscoverError('未发现可用模型，请检查 Base URL 和 API Key 后重试') }
+    catch (err) { setDiscoverError(humanizeDiscoverError(err)) } finally { setDiscovering(false) }
+  }
   const apiKeyDisplay = isMaskedKey
     ? '••••••••' + (platformProvider?.apiKey?.slice(-4) ?? '')
     : userProvider?.apiKey
@@ -251,7 +279,7 @@ export function ProviderDetailView({
             </div>
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">Base URL</span>
-              <span className="col-span-2 font-mono break-all">{baseUrl}</span>
+              <Input value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} className="col-span-2 h-8 text-xs" placeholder="请输入 Base URL" />
             </div>
             <div className="px-4 py-2.5 grid grid-cols-3 gap-3 text-xs">
               <span className="text-muted-foreground">API Key</span>
@@ -268,7 +296,8 @@ export function ProviderDetailView({
       </Card>
 
       {/* Model list */}
-      {visibleModels.length > 0 && (
+      { (models.length > 0 || actions.canDiscover) && <Card className="border-border/50"><CardContent className="p-3 space-y-2"><div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={!actions.canDiscover} onClick={handleDiscover}>{discovering ? '拉取中…' : '拉取模型'}</Button>{discoverError && <span className="text-xs text-destructive">{discoverError}</span>}</div><div className="max-h-48 overflow-y-auto divide-y">{models.map(m=><label key={m.id} className="flex items-center gap-2 py-1.5 text-xs"><input type="checkbox" checked={m.enabled} onChange={e=>setModels(prev=>prev.map(x=>x.id===m.id?{...x,enabled:e.target.checked}:x))}/><code className="flex-1 truncate">{m.id}</code><Badge variant="outline">{m.capabilities.join(', ')}</Badge><input type="radio" name="default-model" checked={selectedModel===m.id} onChange={()=>setSelectedModel(m.id)} disabled={!m.enabled}/></label>)}</div></CardContent></Card>}
+      {visibleModels.length > 0 && models.length === 0 && (
         <Card className="border-border/50">
           <CardContent className="p-0">
             <div className="px-4 py-2.5 border-b border-border/30">
@@ -346,7 +375,7 @@ export function ProviderDetailView({
 
       {/* Action buttons */}
       <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/30">
-        <Button size="sm" onClick={handleSave} disabled={saving || !selectedModel} className="gap-1.5 mr-auto">
+        <Button size="sm" onClick={handleSave} disabled={!actions.canSave} className="gap-1.5 mr-auto">
           {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
           保存并设为当前供应商
         </Button>
@@ -376,7 +405,7 @@ export function ProviderDetailView({
           variant="outline"
           size="sm"
           onClick={handleTest}
-          disabled={testing || status === 'unconfigured'}
+          disabled={!actions.canTest}
           className="gap-1.5"
         >
           {testing ? (
@@ -403,6 +432,7 @@ export function ProviderDetailView({
           </Button>
         )}
       </div>
+      {actions.hint && <p className="text-xs text-muted-foreground">{actions.hint}</p>}
     </div>
   )
 }
