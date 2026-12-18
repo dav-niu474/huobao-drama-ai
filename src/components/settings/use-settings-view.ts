@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset } from '@/lib/api'
-import { PROVIDER_PRESETS } from '@/lib/provider-presets'
+import { capabilityForModelId, humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
+import { PROVIDER_PRESETS, SUPPLIER_PRESETS } from '@/lib/provider-presets'
 import { inferModelType } from '@/lib/model-type-detection'
 import { useToast } from '@/hooks/use-toast'
 import type { AgentInfo } from './shared'
@@ -80,9 +81,9 @@ export function useSettingsView() {
   const [addingCustom, setAddingCustom] = useState(false)
   // Models discovered from the provider's /models endpoint (edit mode)
   // type is editable by the user — they can override the auto-detected type
-  const [discoveredModels, setDiscoveredModels] = useState<
-    Array<{ id: string; name: string; type: string; typeLabel: string }>
-  >([])
+  const [discoveredModels, setDiscoveredModels] = useState<ProviderModelEntry[]>([])
+  const [manualModelId, setManualModelId] = useState('')
+  const [manualModelCapability, setManualModelCapability] = useState<'llm'|'image'|'video'|'tts'>('llm')
   const [discovering, setDiscovering] = useState(false)
   const [discoverError, setDiscoverError] = useState<string | null>(null)
   // Edit form state
@@ -412,27 +413,23 @@ export function useSettingsView() {
     if (!selectedProviderKey) return
     const [category, provider] = selectedProviderKey.split(':') as [AiCategory, string]
     const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === provider)
+    // Supplier presets (e.g. GrooRoute) prefill Protocol/Base URL; user only fills the Key
+    const supplierPreset = SUPPLIER_PRESETS.find((p) => p.provider === provider)
     const platformProvider = providersData[category]?.find((p) => p.provider === provider)
-    const userProvider = userProvidersData[category]?.find((p) => p.provider === provider)
+    // A supplier may be saved under several capability categories (fan-out);
+    // find any saved record for it, preferring one that carries a model list
+    const userRecords = Object.values(userProvidersData).flat().filter((p) => p.provider === provider)
+    const userProvider = userRecords.find((p) => p.models) || userProvidersData[category]?.find((p) => p.provider === provider) || userRecords[0]
 
     // Use userProvider's saved name, fall back to preset/platform name
-    setEditName(userProvider?.name || preset?.name || platformProvider?.name || provider)
-    setEditBaseUrl(userProvider?.baseUrl || platformProvider?.baseUrl || preset?.defaultBaseUrl || '')
+    setEditName(userProvider?.name || supplierPreset?.name || preset?.name || platformProvider?.name || provider)
+    setEditBaseUrl(userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '')
     // Don't pre-fill API key — backend masks it. User can re-enter if needed.
     setEditApiKey('')
-    setEditProtocol('openai')
+    setEditProtocol((userProvider?.protocol || platformProvider?.protocol || supplierPreset?.protocol || (provider === 'anthropic' ? 'anthropic' : 'openai')) as 'openai'|'anthropic'|'custom')
     setEditModel(userProvider?.model || platformProvider?.model || preset?.defaultModel || '')
-    setDiscoveredModels(
-      (preset?.availableModels ?? []).map((m) => {
-        const typeInfo = inferModelType(m.id)
-        return {
-          id: m.id,
-          name: m.name,
-          type: typeInfo.mediaType,
-          typeLabel: typeInfo.label,
-        }
-      })
-    )
+    const saved = userProvider?.models ? userProvider : platformProvider?.models ? platformProvider : userProvider || platformProvider
+    setDiscoveredModels(parseStoredModels(saved?.models))
     setDiscoverError(null)
     setCustomTestResult(null)
     setEditingProvider(true)
@@ -475,17 +472,12 @@ export function useSettingsView() {
     try {
       const result = await api.settings.discoverModels(editBaseUrl, editApiKey, editProtocol)
       // Ensure each model has typeLabel — fall back to inferModelType if API didn't return it
-      const modelsWithType: Array<{ id: string; name: string; type: string; typeLabel: string }> = result.models.map(m => {
-        if (m.typeLabel) return { id: m.id, name: m.name, type: m.type, typeLabel: m.typeLabel }
-        const typeInfo = inferModelType(m.id)
-        return { id: m.id, name: m.name, type: typeInfo.mediaType, typeLabel: typeInfo.label }
-      })
-      setDiscoveredModels(modelsWithType)
+      setDiscoveredModels(prev => mergeDiscoveredModels(prev, result.models))
       if (result.models.length === 0) {
         setDiscoverError('未发现可用模型，请检查 Base URL 和 API Key')
       }
     } catch (err) {
-      setDiscoverError(err instanceof Error ? err.message : String(err))
+      setDiscoverError(humanizeDiscoverError(err))
     } finally {
       setDiscovering(false)
     }
@@ -496,11 +488,19 @@ export function useSettingsView() {
     setDiscoveredModels(prev =>
       prev.map(m =>
         m.id === modelId
-          ? { ...m, type: newType, typeLabel: newType.toUpperCase() }
+          ? { ...m, capabilities: [newType as ProviderModelEntry['capabilities'][number]] }
           : m
       )
     )
   }
+
+  function handleAddManualModel() {
+    const id = manualModelId.trim()
+    if (!id || discoveredModels.some(m => m.id === id)) return
+    setDiscoveredModels(prev => [...prev, { id, name:id, capabilities:[manualModelCapability], enabled:true }])
+    setManualModelId('')
+  }
+  function handleModelEnabledChange(modelId: string, enabled: boolean) { setDiscoveredModels(prev => prev.map(m => m.id === modelId ? {...m, enabled} : m)) }
 
   // Test custom provider connection
   async function handleTestCustomConnection() {
@@ -516,7 +516,7 @@ export function useSettingsView() {
         editApiKey,
         editModel || undefined,
         editProtocol,
-        discoveredModels.length > 0 ? discoveredModels : undefined
+        discoveredModels.length > 0 ? discoveredModels.map(m=>({id:m.id,type:m.capabilities[0]})) : undefined
       )
       setCustomTestResult({
         success: result.success,
@@ -550,17 +550,7 @@ export function useSettingsView() {
     // If any is video type → save as 'video'
     // If any is tts type → save as 'tts'
     // Default: 'llm'
-    let category: AiCategory = 'llm'
-    if (discoveredModels.length > 0) {
-      const hasImage = discoveredModels.some(m => m.type === 'image')
-      const hasVideo = discoveredModels.some(m => m.type === 'video')
-      const hasTts = discoveredModels.some(m => m.type === 'tts')
-      const hasText = discoveredModels.some(m => m.type === 'text')
-      if (hasImage && !hasText) category = 'image'
-      else if (hasVideo && !hasText) category = 'video'
-      else if (hasTts && !hasText) category = 'tts'
-      else category = 'llm' // text or mixed → llm
-    }
+    const enabled = discoveredModels.filter(m=>m.enabled)
 
     // Use the provider name as a slug for the provider field
     // For custom providers, use the name directly as provider identifier
@@ -569,27 +559,31 @@ export function useSettingsView() {
       : editName.trim().toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 30)
 
     // Determine the model to save — use first discovered text model, or editModel, or first model
-    const firstTextModel = discoveredModels.find(m => m.type === 'text')
-    const firstAnyModel = discoveredModels[0]
-    const modelToSave = editModel || firstTextModel?.id || firstAnyModel?.id || ''
+    const modelToSave = editModel || enabled[0]?.id || ''
 
     try {
-      const result = await api.userProvider.save({
+      const categories = [...new Set(enabled.flatMap(m=>m.capabilities))] as AiCategory[]
+      const targets = categories.length ? categories : ['llm' as AiCategory]
+      let result: Awaited<ReturnType<typeof api.userProvider.save>> | undefined
+      for (const category of targets) result = await api.userProvider.save({
         category,
         provider,
         name: editName,
         apiKey: editApiKey,
         baseUrl: editBaseUrl,
-        model: modelToSave,
+        model: enabled.find(m=>m.capabilities.includes(category))?.id || modelToSave,
+        protocol: editProtocol,
+        models: JSON.stringify(discoveredModels),
         isActive: true, // Auto-activate so it's immediately usable
       })
+      if (!result) return
       setUserProvidersData(result.providers as Record<string, ProviderConfig[]>)
 
       // Also reload full settings so presets/providers list is fresh
       await loadSettings()
 
-      toast({ title: '保存成功', description: `供应商 ${editName} 已保存并激活（类别: ${category}）` })
-      setSelectedProviderKey(`${category}:${provider}`)
+      toast({ title: '保存成功', description: `供应商 ${editName} 已保存并激活` })
+      setSelectedProviderKey(`${targets[0]}:${provider}`)
       handleCancelEdit()
     } catch (err) {
       toast({
@@ -617,6 +611,6 @@ export function useSettingsView() {
     handleSaveProvider, handleSaveUserProvider, handleDeleteUserProvider,
     handleSetActiveUserProvider, handleSaveAgent, handleTestConnection, getPresetStatus,
     handleEditProvider, handleAddCustom, handleCancelEdit, handleDiscoverModels,
-    handleModelTypeChange, handleTestCustomConnection, handleSaveCustom, PROVIDER_PRESETS,
+    handleModelTypeChange, handleModelEnabledChange, handleAddManualModel, manualModelId, setManualModelId, manualModelCapability, setManualModelCapability, handleTestCustomConnection, handleSaveCustom, PROVIDER_PRESETS,
   }
 }

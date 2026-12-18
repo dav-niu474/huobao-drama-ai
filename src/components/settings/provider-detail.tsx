@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset, type ModelOption } from '@/lib/api'
-import { PROVIDER_PRESETS } from '@/lib/provider-presets'
+import { PROVIDER_PRESETS, SUPPLIER_PRESETS } from '@/lib/provider-presets'
+import { parseStoredModels } from '@/lib/provider-models'
 import { inferModelType, getTypeTagColor } from '@/lib/model-type-detection'
 import { useToast } from '@/hooks/use-toast'
 import { Card, CardContent } from '@/components/ui/card'
@@ -100,11 +101,13 @@ export function ProviderDetailView({
   const ts = useTranslations('settings')
   const [category, provider] = providerKey.split(':') as [AiCategory, string]
   const preset = presets[category]?.find((p) => p.provider === provider)
+  const supplierPreset = SUPPLIER_PRESETS.find((p) => p.provider === provider)
   const platformProvider = providersData[category]?.find((p) => p.provider === provider)
-  const userProvider = userProvidersData[category]?.find((p) => p.provider === provider)
+  const userRecords = Object.values(userProvidersData).flat().filter((p) => p.provider === provider)
+  const userProvider = userRecords.find((p) => p.models) || userProvidersData[category]?.find((p) => p.provider === provider) || userRecords[0]
   const isActive = platformProvider?.isActive || userProvider?.isActive
-  const isCustom = !preset || preset.provider === 'custom'
-  const displayName = preset?.name ?? platformProvider?.name ?? userProvider?.name ?? provider
+  const isCustom = !preset && !supplierPreset
+  const displayName = userProvider?.name ?? supplierPreset?.name ?? preset?.name ?? platformProvider?.name ?? provider
 
   // Status: connected (has key) / unconfigured
   const hasKey = Boolean(
@@ -114,11 +117,15 @@ export function ProviderDetailView({
   const isMaskedKey = (platformProvider?.apiKey ?? '').startsWith('****')
   const status: 'connected' | 'unconfigured' = hasKey || isMaskedKey ? 'connected' : 'unconfigured'
 
-  // Build the model list — use inferModelType for accurate type detection
-  const modelList: Array<{ id: string; name: string; type: string; typeLabel: string }> = preset?.availableModels
-    ? preset.availableModels.map((m) => {
-        const typeInfo = inferModelType(m.id)
-        return { id: m.id, name: m.name, type: typeInfo.mediaType, typeLabel: typeInfo.label }
+  // Build the model list from enabled models the user checked after fetching
+  // (never a hardcoded preset catalog); legacy records fall back to the
+  // single saved model.
+  const storedEnabled = parseStoredModels(userProvider?.models || platformProvider?.models).filter((m) => m.enabled)
+  const modelList: Array<{ id: string; name: string; type: string; typeLabel: string }> = storedEnabled.length > 0
+    ? storedEnabled.map((m) => {
+        const cap = m.capabilities[0]
+        const type = cap === 'llm' ? 'text' : cap === 'tts' ? 'audio' : cap
+        return { id: m.id, name: m.name, type, typeLabel: cap.toUpperCase() }
       })
     : (userProvider?.model || platformProvider?.model)
       ? (() => {
@@ -184,7 +191,7 @@ export function ProviderDetailView({
       ? 'Anthropic'
       : 'OpenAI'
 
-  const baseUrl = platformProvider?.baseUrl || userProvider?.baseUrl || preset?.defaultBaseUrl || '—'
+  const baseUrl = userProvider?.baseUrl || platformProvider?.baseUrl || supplierPreset?.defaultBaseUrl || preset?.defaultBaseUrl || '—'
   const apiKeyDisplay = isMaskedKey
     ? '••••••••' + (platformProvider?.apiKey?.slice(-4) ?? '')
     : userProvider?.apiKey
@@ -193,8 +200,7 @@ export function ProviderDetailView({
         ? '••••••••'
         : '—'
 
-  const categoryType = category === 'llm' ? 'text' : category === 'tts' ? 'audio' : category
-  const visibleModels = modelList.filter((m) => m.type === categoryType)
+  const visibleModels = modelList
 
   return (
     <div className="space-y-5">

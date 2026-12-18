@@ -94,6 +94,8 @@ export interface ProviderConfig {
   baseUrl: string
   model: string
   isActive: boolean
+  protocol?: string
+  models?: string | null
 }
 
 export interface ModelOption {

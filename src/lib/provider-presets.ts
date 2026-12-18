@@ -21,6 +21,16 @@ export interface ProviderPreset {
   availableModels?: ModelOption[] // Selectable models for this provider
 }
 
+export type ModelCapability = 'llm' | 'image' | 'video' | 'tts'
+export interface ProviderModel extends ModelOption { capabilities: ModelCapability[] }
+export interface SupplierPreset {
+  provider: string
+  name: string
+  protocol: string
+  defaultBaseUrl: string
+  description: string
+}
+
 export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
   llm: [
     {
@@ -591,3 +601,14 @@ export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
     },
   ],
 }
+
+export const SUPPLIER_PRESETS: SupplierPreset[] = [
+  ...Object.values(PROVIDER_PRESETS).flat().reduce<SupplierPreset[]>((items, preset) => {
+    if (!items.some(item => item.provider === preset.provider)) items.push({
+      provider: preset.provider, name: preset.name, protocol: preset.provider === 'anthropic' ? 'anthropic' : 'openai',
+      defaultBaseUrl: preset.defaultBaseUrl, description: preset.description,
+    })
+    return items
+  }, []),
+  { provider: 'grooroute', name: 'GrooRoute', protocol: 'openai', defaultBaseUrl: 'https://grooroute.com/v1', description: 'GrooRoute OpenAI 兼容 API' },
+]

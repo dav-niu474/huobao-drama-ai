@@ -4,6 +4,7 @@ import type { SettingsViewState } from './types'
 
 import { getTypeTagColor } from '@/lib/model-type-detection'
 import type { AiCategory } from '@/lib/api'
+import { enabledModelsForCapability } from '@/lib/provider-models'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,7 +19,7 @@ import { AgentConfigCard } from './agent-config-card'
 import { ProviderDetailView } from './provider-detail'
 
 export function SettingsContent({ settings }: { settings: SettingsViewState }) {
-  const { settingsTab, addingCustom, editingProvider, handleCancelEdit, tc, editName, setEditName, editBaseUrl, setEditBaseUrl, editApiKey, setEditApiKey, editShowKey, setEditShowKey, editProtocol, setEditProtocol, discovering, handleDiscoverModels, discoverError, discoveredModels, editModel, setEditModel, handleModelTypeChange, customTestResult, testingCustom, handleTestCustomConnection, handleSaveCustom, selectedProviderKey, providersData, userProvidersData, PROVIDER_PRESETS, isAdmin, handleSaveProvider, handleSaveUserProvider, handleEditProvider, handleTestConnection, handleDeleteUserProvider, savingUserProvider, ts, agentsList, agentSaving, handleSaveAgent, workspaceModels, setWorkspaceModel, presetsData } = settings
+  const { settingsTab, addingCustom, editingProvider, handleCancelEdit, tc, editName, setEditName, editBaseUrl, setEditBaseUrl, editApiKey, setEditApiKey, editShowKey, setEditShowKey, editProtocol, setEditProtocol, discovering, handleDiscoverModels, discoverError, discoveredModels, editModel, setEditModel, handleModelTypeChange, handleModelEnabledChange, handleAddManualModel, manualModelId, setManualModelId, manualModelCapability, setManualModelCapability, customTestResult, testingCustom, handleTestCustomConnection, handleSaveCustom, selectedProviderKey, providersData, userProvidersData, PROVIDER_PRESETS, isAdmin, handleSaveProvider, handleSaveUserProvider, handleEditProvider, handleTestConnection, handleDeleteUserProvider, savingUserProvider, ts, agentsList, agentSaving, handleSaveAgent, workspaceModels, setWorkspaceModel, presetsData } = settings
 
   return (
     <>
@@ -161,21 +162,17 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                     {discoveredModels.length > 0 && (
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium">
-                          Models ({discoveredModels.length})
+                          Models ({discoveredModels.filter(m => m.enabled).length} enabled / {discoveredModels.length})
                         </Label>
                         <div className="rounded-md border border-border/40 bg-muted/20 divide-y divide-border/30 max-h-80 overflow-y-auto">
                           {discoveredModels.map((m) => {
-                            const tagColor = getTypeTagColor(m.type as 'text' | 'image' | 'video' | 'audio')
+                            const tagColor = getTypeTagColor((m.capabilities[0] === 'llm' ? 'text' : m.capabilities[0] === 'tts' ? 'audio' : m.capabilities[0]) as 'text' | 'image' | 'video' | 'audio')
                             return (
                             <div
                               key={m.id}
                               className="flex items-center gap-2 px-3 py-1.5 hover:bg-muted/40"
                             >
-                              <Check
-                                className={`size-3 flex-shrink-0 ${
-                                  editModel === m.id ? 'text-emerald-500' : 'text-muted-foreground/40'
-                                }`}
-                              />
+                              <input aria-label={'启用 ' + m.id} type="checkbox" checked={m.enabled} onChange={e => handleModelEnabledChange(m.id, e.target.checked)} />
                               <button
                                 type="button"
                                 onClick={() => setEditModel(m.id)}
@@ -185,17 +182,17 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                               </button>
                               {/* Type selector — user can override auto-detected type */}
                               <Select
-                                value={m.type}
+                                value={m.capabilities[0]}
                                 onValueChange={(v) => handleModelTypeChange(m.id, v)}
                               >
                                 <SelectTrigger className={`h-6 w-24 text-[9px] px-1 ${tagColor.bg} ${tagColor.text} ${tagColor.border} border`}>
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="text">TEXT</SelectItem>
+                                  <SelectItem value="llm">LLM</SelectItem>
                                   <SelectItem value="image">IMAGE</SelectItem>
                                   <SelectItem value="video">VIDEO</SelectItem>
-                                  <SelectItem value="audio">TTS</SelectItem>
+                                  <SelectItem value="tts">TTS</SelectItem>
                                 </SelectContent>
                               </Select>
                               {editModel === m.id && (
@@ -214,6 +211,37 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         )}
                       </div>
                     )}
+
+                    {discoveredModels.length === 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        填好 API Key 后点「Discover Models」拉取最新可用模型，勾选要启用的；也可以在下面手填添加。
+                      </p>
+                    )}
+
+                    {/* Manual model add — for providers without a /models endpoint */}
+                    <div className="flex items-center gap-2">
+                      <Input
+                        placeholder="手填模型 ID，如 my-model-v1"
+                        value={manualModelId}
+                        onChange={(e) => setManualModelId(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddManualModel() } }}
+                        className="bg-muted/30 border-border/50 h-8 text-xs flex-1"
+                      />
+                      <Select value={manualModelCapability} onValueChange={(v) => setManualModelCapability(v as 'llm' | 'image' | 'video' | 'tts')}>
+                        <SelectTrigger className="h-8 w-24 text-[10px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="llm">语言</SelectItem>
+                          <SelectItem value="image">图片</SelectItem>
+                          <SelectItem value="video">视频</SelectItem>
+                          <SelectItem value="tts">配音</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button type="button" variant="outline" size="sm" onClick={handleAddManualModel} disabled={!manualModelId.trim()}>
+                        添加模型
+                      </Button>
+                    </div>
 
                     {/* Test result */}
                     {customTestResult && (
@@ -362,43 +390,20 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
               </div>
             )}
 
-            {/* ---- MODELS TAB (legacy category tabs) ---- */}
+            {/* ---- MODELS TAB ---- */}
             {settingsTab === 'models' && (
               <div className="p-6 max-w-3xl mx-auto">
                 {/* Header */}
                 <div className="mb-6">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Default Routing</p>
-                  <h2 className="text-2xl font-serif">Model Selection</h2>
-                  <p className="text-sm text-muted-foreground mt-1">设置全局默认生成模型，可按项目覆盖。</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Models</p>
+                  <h2 className="text-2xl font-serif">按用途选择模型</h2>
+                  <p className="text-sm text-muted-foreground mt-1">这里只显示已配置供应商中对应能力的模型。</p>
                 </div>
 
                 {/* Collect all configured models per category */}
                 {(() => {
-                  const getModels = (cat: AiCategory) => {
-                    const models: Array<{ id: string; name: string; providerName: string }> = []
-                    // From presets that are configured
-                    for (const preset of (presetsData[cat] || [])) {
-                      const isConfigured = (providersData[cat] || []).some(
-                        p => p.provider === preset.provider && (p.isActive || (p.apiKey && p.apiKey.trim()))
-                      )
-                      const isUserConfigured = (userProvidersData[cat] || []).some(
-                        p => p.provider === preset.provider && (p.isActive || (p.apiKey && p.apiKey.trim()))
-                      )
-                      if ((isConfigured || isUserConfigured || preset.provider === 'z-ai-sdk') && preset.availableModels) {
-                        for (const m of preset.availableModels) {
-                          models.push({ id: m.id, name: m.name, providerName: preset.name })
-                        }
-                      }
-                    }
-                    // From custom user providers (not in presets)
-                    for (const up of (userProvidersData[cat] || [])) {
-                      if (presetsData[cat]?.some(p => p.provider === up.provider)) continue
-                      if (up.provider === 'z-ai-sdk') continue
-                      if (!up.model) continue
-                      models.push({ id: up.model, name: up.model, providerName: up.name || up.provider })
-                    }
-                    return models
-                  }
+                  const allProviderRecords = [...Object.values(providersData).flat(), ...Object.values(userProvidersData).flat()]
+                  const getModels = (cat: AiCategory) => enabledModelsForCapability(allProviderRecords, cat)
 
                   const videoModels = getModels('video')
                   const imageModels = getModels('image')
@@ -427,7 +432,7 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                             </SelectContent>
                           </Select>
                         ) : (
-                          <p className="text-xs text-muted-foreground">未配置视频供应商，请先在 Providers 中配置</p>
+                          <p className="text-xs text-muted-foreground">暂无可用模型，请先到 Providers 添加并配置支持视频的供应商。</p>
                         )}
                       </div>
 
@@ -452,7 +457,7 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                             </SelectContent>
                           </Select>
                         ) : (
-                          <p className="text-xs text-muted-foreground">未配置图片供应商，请先在 Providers 中配置</p>
+                          <p className="text-xs text-muted-foreground">暂无可用模型，请先到 Providers 添加并配置支持图片的供应商。</p>
                         )}
                       </div>
 
@@ -465,21 +470,25 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         <div className="space-y-4">
                           <div>
                             <label className="text-xs text-muted-foreground mb-1.5 block">剧本生成 (Script Generation)</label>
-                            <Select
-                              value={workspaceModels?.llm || ''}
-                              onValueChange={(v) => setWorkspaceModel('llm', v)}
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue placeholder="自动选择" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {textModels.map(m => (
-                                  <SelectItem key={m.id} value={m.id}>
-                                    {m.providerName} · {m.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            {textModels.length > 0 ? (
+                              <Select
+                                value={workspaceModels?.llm || ''}
+                                onValueChange={(v) => setWorkspaceModel('llm', v)}
+                              >
+                                <SelectTrigger className="w-full">
+                                  <SelectValue placeholder="自动选择" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {textModels.map(m => (
+                                    <SelectItem key={m.providerName + ':' + m.id} value={m.id}>
+                                      {m.providerName} · {m.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">暂无可用模型，请先到 Providers 添加并配置支持语言的供应商。</p>
+                            )}
                           </div>
 
                           <div>
@@ -503,7 +512,7 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                                   </SelectContent>
                                 </Select>
                               ) : (
-                                <p className="text-xs text-muted-foreground">未配置 TTS 供应商</p>
+                                <p className="text-xs text-muted-foreground">暂无可用模型，请先到 Providers 添加并配置支持配音的供应商。</p>
                               )
                             })()}
                           </div>

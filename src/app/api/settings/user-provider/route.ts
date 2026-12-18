@@ -45,6 +45,8 @@ function userProviderToConfig(up: {
   baseUrl: string
   model: string
   isActive: boolean
+  protocol?: string | null
+  models?: string | null
 }): ProviderConfig {
   const preset = PROVIDER_PRESETS[up.category as AiCategory]?.find(
     (p) => p.provider === up.provider
@@ -58,6 +60,8 @@ function userProviderToConfig(up: {
     baseUrl: up.baseUrl || preset?.defaultBaseUrl || '',
     model: up.model || preset?.defaultModel || '',
     isActive: up.isActive,
+    protocol: up.protocol || undefined,
+    models: up.models,
   }
 }
 
@@ -136,7 +140,7 @@ export async function POST(request: NextRequest) {
     if (auth.error) return auth.error
 
     const data = await request.json()
-    const { category, provider, name, apiKey, baseUrl, model, isActive } = data
+    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models } = data
 
     if (!category || !provider) {
       return NextResponse.json(
@@ -175,7 +179,7 @@ export async function POST(request: NextRequest) {
 
     console.log(`[UserProvider POST] Saving: user=${auth.userId}, category=${category}, provider=${provider}, hasApiKey=${Boolean(apiKey)}, isActive=${isActive}`)
 
-    await db.userProvider.upsert({
+    await (db.userProvider as any).upsert({
       where: {
         userId_category_provider: {
           userId: auth.userId,
@@ -192,6 +196,8 @@ export async function POST(request: NextRequest) {
         baseUrl: baseUrl || preset?.defaultBaseUrl || '',
         model: model || preset?.defaultModel || '',
         isActive: isActive ?? false,
+        protocol: protocol ?? null,
+        models: models === undefined ? null : (typeof models === 'string' ? models : JSON.stringify(models)),
       },
       update: {
         name: name !== undefined ? (name || provider) : undefined,
@@ -199,6 +205,8 @@ export async function POST(request: NextRequest) {
         baseUrl: baseUrl !== undefined ? baseUrl : undefined,
         model: model !== undefined ? model : undefined,
         isActive: isActive !== undefined ? isActive : undefined,
+        protocol: protocol !== undefined ? String(protocol) : undefined,
+        models: models !== undefined ? (typeof models === 'string' ? models : JSON.stringify(models)) : undefined,
       },
     })
 

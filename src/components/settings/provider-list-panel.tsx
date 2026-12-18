@@ -2,12 +2,20 @@
 
 import type { SettingsViewState } from './types'
 
-import type { AiCategory } from '@/lib/api'
 import { Check, Plus, Server } from 'lucide-react'
-import { CATEGORY_META } from './shared'
+import { SUPPLIER_PRESETS } from '@/lib/provider-presets'
 
 export function ProviderListPanel({ settings }: { settings: SettingsViewState }) {
-  const { settingsTab, setSettingsTab, isAdmin, selectedProviderKey, setSelectedProviderKey, PROVIDER_PRESETS, userProvidersData, getPresetStatus, ts, handleCancelEdit, handleAddCustom } = settings
+  const { settingsTab, selectedProviderKey, setSelectedProviderKey, PROVIDER_PRESETS, userProvidersData, getPresetStatus, handleCancelEdit, handleAddCustom } = settings
+  const presetEntries = SUPPLIER_PRESETS.map(preset => ({
+    category: (Object.entries(PROVIDER_PRESETS).find(([, presets]) => presets.some(item => item.provider === preset.provider))?.[0] || 'llm') as keyof typeof PROVIDER_PRESETS,
+    preset,
+  }))
+  const customEntries = Object.entries(userProvidersData).flatMap(([category, providers]) => {
+    return (providers ?? [])
+      .filter((provider) => !SUPPLIER_PRESETS.some((preset) => preset.provider === provider.provider))
+      .map((provider) => ({ category, provider }))
+  }).flat().filter((entry, index, list) => list.findIndex(item => item.provider.provider === entry.provider.provider) === index)
 
   return (
     <>
@@ -16,30 +24,19 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
           {/* ============================================================ */}
           {settingsTab === 'providers' && (
             <div className="w-72 border-r border-border/50 shrink-0 overflow-y-auto hidden lg:block">
-              {/* Preset Providers section */}
+              {/* Providers share one list; categories remain in the key for legacy data compatibility. */}
               <div className="p-3 border-b border-border/50 sticky top-0 bg-background/80 backdrop-blur-md z-10">
                 <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Preset Providers
+                  Providers
                 </h3>
               </div>
               <div className="p-2 space-y-3">
-                {(Object.keys(PROVIDER_PRESETS) as AiCategory[]).map((category) => {
-                  const meta = CATEGORY_META[category]
-                  const presets = PROVIDER_PRESETS[category]
-                  return (
-                    <div key={category}>
-                      <div className="flex items-center gap-1.5 px-2 py-1">
-                        <span className="text-primary/80">{meta.icon}</span>
-                        <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-                          {ts(meta.labelKey)}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        {presets.map((preset) => {
-                          const key = `${category}:${preset.provider}`
-                          const isSelected = selectedProviderKey === key
-                          const status = getPresetStatus(category, preset.provider)
-                          return (
+                <div className="space-y-0.5">
+                  {presetEntries.map(({ category, preset }) => {
+                    const key = `${category}:${preset.provider}`
+                    const isSelected = selectedProviderKey === key
+                    const status = getPresetStatus(category as keyof typeof PROVIDER_PRESETS, preset.provider)
+                    return (
                             <button
                               key={key}
                               type="button"
@@ -69,12 +66,9 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
                                 <Check className="size-3 text-primary flex-shrink-0" />
                               )}
                             </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
 
                 {/* Custom providers section */}
                 <div>
@@ -86,11 +80,7 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
                   </div>
                   <div className="space-y-0.5">
                     {/* Show user providers that are custom (don't match a preset) */}
-                    {(Object.keys(userProvidersData) as AiCategory[]).flatMap((category) => {
-                      const presets = PROVIDER_PRESETS[category]
-                      return (userProvidersData[category] ?? [])
-                        .filter((up) => !presets.some((p) => p.provider === up.provider))
-                        .map((up) => {
+                    {customEntries.map(({ category, provider: up }) => {
                           const key = `${category}:${up.provider}`
                           const isSelected = selectedProviderKey === key
                           return (
@@ -116,7 +106,6 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
                               )}
                             </button>
                           )
-                        })
                     })}
                     {/* Add Custom Provider button */}
                     <button
