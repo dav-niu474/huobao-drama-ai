@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAppStore, type EpisodeDetail, type Character, type Scene, type Prop, type Storyboard, type LockedConfig, type Episode } from '@/lib/store'
 import { api } from '@/lib/api'
+import { normalizeModelSelection } from '@/lib/provider-models'
 import { useToast } from '@/hooks/use-toast'
 import { usePermissions } from '@/hooks/use-permissions'
 import { useAgentExecution } from '@/components/agent-execution-panel'
@@ -17,18 +18,23 @@ export function useCoreStateHandlers(ctx: WorkspaceContext) {
     // ── Lock / Unlock handlers ──────────────────────────────────
     const handleLockConfig = async () => {
       if (!selectedEpisodeId) return
+      try {
+      const [globalData, userData] = await Promise.all([api.settings.get(), api.userProvider.get()])
+      const records = [...Object.values(globalData.providers).flat(), ...Object.values(userData.providers).flat()]
       const config: LockedConfig = {
-        llm: workspaceModels.llm || undefined,
-        image: workspaceModels.image || undefined,
-        video: workspaceModels.video || undefined,
-        tts: workspaceModels.tts || undefined,
+        llm: normalizeModelSelection(workspaceModels.llm, records, 'llm'),
+        image: normalizeModelSelection(workspaceModels.image, records, 'image'),
+        video: normalizeModelSelection(workspaceModels.video, records, 'video'),
+        tts: normalizeModelSelection(workspaceModels.tts, records, 'tts'),
       }
       // Remove undefined keys
       const clean: LockedConfig = {}
       for (const [k, v] of Object.entries(config)) {
-        if (v) (clean as Record<string, string>)[k] = v
+        if (v) {
+          if (!v.includes('::')) throw new Error(`无法确认${k}模型「${v}」所属供应商，请前往设置 → Models 重新选择。`)
+          Object.assign(clean, { [k]: v })
+        }
       }
-      try {
         await api.episodes.update(selectedEpisodeId, { lockedConfig: JSON.stringify(clean) } as any)
         setEpisodeLockedConfig(clean)
         toast({ title: 'AI配置已锁定', description: '本集所有AI操作将使用锁定的模型' })

@@ -36,6 +36,12 @@ export interface AgentExecutionPanelProps {
   logs: AgentLogEntry[]
   /** Final result text */
   resultText?: string
+  /** Persisted structured extraction results, loaded with the episode assets. */
+  structuredAssets?: {
+    characters?: Array<{ id: string; name: string; role?: string; gender?: string; age?: string; appearance?: string; personality?: string }>
+    scenes?: Array<{ id: string; location: string; timeOfDay?: string; description?: string }>
+    props?: Array<{ id: string; name: string; category?: string; description?: string }>
+  }
   /** Total execution duration in ms */
   duration?: number
   /** Error message if any */

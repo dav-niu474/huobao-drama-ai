@@ -10,6 +10,12 @@ export function decodeModelSelection(value?: string): { provider?: string; model
   const i = value.indexOf("::")
   return i >= 0 ? { provider: value.slice(0, i), model: value.slice(i + 2) } : { model: value }
 }
+/** Convert a legacy bare model id to the same provider::model value shown in Settings. */
+export function normalizeModelSelection(value: string | undefined, records: Array<{ provider: string; name?: string; category: string; model?: string; models?: string | null; isActive?: boolean; apiKey?: string }>, capability: ProviderModelCapability): string | undefined {
+  if (!value || value.includes('::')) return value
+  const owner = enabledModelsForCapability(records, capability).find((entry) => entry.id === value)
+  return owner ? encodeModelSelection(owner.provider, owner.id) : value
+}
 export const MODEL_CATEGORY_LABELS: Record<ProviderModelCapability, string> = {
   llm: '语言模型',
   image: '图片模型',

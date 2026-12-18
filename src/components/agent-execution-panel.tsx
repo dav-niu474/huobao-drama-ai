@@ -14,7 +14,7 @@ export { useAgentExecution } from './agent-execution/use-agent-execution'
 
 export function AgentExecutionPanel({
   agentType, agentName, isRunning, logs, resultText, duration,
-  error, lastExecutedAt, defaultExpanded = false,
+  error, lastExecutedAt, defaultExpanded = false, structuredAssets,
 }: AgentExecutionPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [autoScroll, setAutoScroll] = useState(true)
@@ -31,6 +31,7 @@ export function AgentExecutionPanel({
   const totalSteps = logs.reduce((max, entry) => Math.max(max, entry.stepNumber || 0), 0)
   const skillLoaded = logs.find(entry => entry.type === 'starting')?.skillLoaded
   const errorShownInLogs = rows.some(({ entry }) => entry.type === 'error' && entry.message === failure)
+  const hasStructuredAssets = !!(structuredAssets && (structuredAssets.characters?.length || structuredAssets.scenes?.length || structuredAssets.props?.length))
 
   useEffect(() => {
     if (!isRunning) return
@@ -92,6 +93,12 @@ export function AgentExecutionPanel({
         </div>
       </CollapsibleContent>
     </Collapsible>
-    {resultText && !failure && <div className="border-t border-border"><ExecutionRow icon={<FileText />} label="执行结果" summary={resultText} details={() => isJsonText(resultText) ? <DetailText>{resultText}</DetailText> : <MarkdownText>{resultText}</MarkdownText>} /></div>}
+    {(resultText || hasStructuredAssets) && !failure && <div className="border-t border-border">
+      {hasStructuredAssets ? <div className="space-y-4 p-3" aria-label="提取结果">
+        {!!structuredAssets?.characters?.length && <section><h3 className="mb-2 text-xs font-semibold">角色列表 <span className="font-normal text-muted-foreground">{structuredAssets.characters.length}</span></h3><div className="grid gap-2 sm:grid-cols-2">{structuredAssets.characters.map((item) => <article key={item.id} className="rounded-md border border-border/70 bg-muted/20 p-2.5 text-xs"><div className="flex flex-wrap items-center gap-x-2"><strong className="text-sm">{item.name}</strong>{item.role && <span className="text-muted-foreground">{item.role}</span>}{item.gender && <span className="text-muted-foreground">{item.gender}</span>}{item.age && <span className="text-muted-foreground">{item.age}</span>}</div>{item.appearance && <p className="mt-1.5 leading-relaxed text-muted-foreground">{item.appearance}</p>}{item.personality && <p className="mt-1 leading-relaxed text-muted-foreground">性格：{item.personality}</p>}</article>)}</div></section>}
+        {!!structuredAssets?.scenes?.length && <section><h3 className="mb-2 text-xs font-semibold">场景列表 <span className="font-normal text-muted-foreground">{structuredAssets.scenes.length}</span></h3><div className="grid gap-2 sm:grid-cols-2">{structuredAssets.scenes.map((item) => <article key={item.id} className="rounded-md border border-border/70 bg-muted/20 p-2.5 text-xs"><div className="flex flex-wrap items-center gap-x-2"><strong className="text-sm">{item.location}</strong>{item.timeOfDay && <span className="text-muted-foreground">{item.timeOfDay}</span>}</div>{item.description && <p className="mt-1.5 leading-relaxed text-muted-foreground">{item.description}</p>}</article>)}</div></section>}
+        {!!structuredAssets?.props?.length && <section><h3 className="mb-2 text-xs font-semibold">道具列表 <span className="font-normal text-muted-foreground">{structuredAssets.props.length}</span></h3><div className="grid gap-2 sm:grid-cols-2">{structuredAssets.props.map((item) => <article key={item.id} className="rounded-md border border-border/70 bg-muted/20 p-2.5 text-xs"><div className="flex flex-wrap items-center gap-x-2"><strong className="text-sm">{item.name}</strong>{item.category && <span className="text-muted-foreground">{item.category}</span>}</div>{item.description && <p className="mt-1.5 leading-relaxed text-muted-foreground">{item.description}</p>}</article>)}</div></section>}
+      </div> : <ExecutionRow icon={<FileText />} label="执行结果" summary={resultText!} details={() => isJsonText(resultText!) ? <DetailText children={resultText!} /> : <MarkdownText children={resultText!} />} />}
+    </div>}
   </section>
 }

@@ -104,6 +104,26 @@ describe('execution panel rendering', () => {
     expect(html).not.toContain('执行步骤')
   })
 
+  it('renders persisted extraction assets as expanded structured cards', () => {
+    const html = render({
+      agentType: 'extractor',
+      resultText: '提取完成',
+      structuredAssets: {
+        characters: [{ id: 'c1', name: '林晚', role: '主角', gender: '女', age: '28岁', appearance: '短发' }],
+        scenes: [{ id: 's1', location: '旧车站', timeOfDay: '夜晚', description: '冷清、潮湿' }],
+        props: [{ id: 'p1', name: '怀表', category: '关键道具', description: '停在十点' }],
+      },
+    })
+    expect(html).toContain('角色列表')
+    expect(html).toContain('林晚')
+    expect(html).toContain('短发')
+    expect(html).toContain('场景列表')
+    expect(html).toContain('旧车站')
+    expect(html).toContain('道具列表')
+    expect(html).toContain('怀表')
+    expect(html).not.toContain('展开执行结果详情')
+  })
+
   it('renders a matching top-level failure only once', () => {
     const html = render({ error: '请求被中断', logs: [{ id: 'e', type: 'error', message: '请求被中断', timestamp: 1000 }] })
     expect(html.match(/请求被中断/g)).toHaveLength(1)
