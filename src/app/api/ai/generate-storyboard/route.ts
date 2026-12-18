@@ -133,7 +133,7 @@ ${charactersInfo ? `角色列表：\n${charactersInfo}\n` : ''}${scenesInfo ? `�
   } catch (error) {
     console.error('Failed to generate storyboard:', error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to generate storyboard' },
+      { error: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     )
   }

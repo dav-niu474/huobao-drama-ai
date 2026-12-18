@@ -23,6 +23,8 @@ vi.mock('@/lib/agents/skills', () => ({ loadAgentSkill: () => null }))
 const errorCases = [
   { status: 401, text: '{"error":"invalid_api_key"}', message: 'AI 供应商认证失败 (HTTP 401)：请检查 API Key 是否正确配置：{"error":"invalid_api_key"}' },
   { status: 403, text: 'Forbidden', message: 'AI 调用失败 (HTTP 403)：Forbidden' },
+  { status: 403, text: '{"error":"quota exceeded"}', message: '供应商额度不足 (HTTP 403)：{"error":"quota exceeded"}' },
+  { status: 400, text: '{"error":{"message":"Invalid aspect ratio","code":"invalid_argument"}}', message: 'AI 调用失败 (HTTP 400)：{"error":{"message":"Invalid aspect ratio","code":"invalid_argument"}}' },
   { status: 404, text: '{"error":{"message":"upstream route not found"}}', message: '模型不可用 (HTTP 404)：请在设置中切换其他模型' },
   { status: 410, text: 'Model retired', message: '模型不可用 (HTTP 410)：请在设置中切换其他模型' },
   { status: 400, text: '{"error":{"code":"model_not_found"}}', message: '模型不可用 (HTTP 400)：请在设置中切换其他模型' },
@@ -138,5 +140,43 @@ describe('upstream HTTP errors in AI clients', () => {
       })))
       await expect(call()).rejects.toThrow('AI 供应商认证失败 (HTTP 401)：请检查 API Key 是否正确配置')
     })
+  })
+})
+
+describe('GPT Image request and response mock regression', () => {
+  beforeEach(() => {
+    dbMock.aiProvider.findFirst.mockResolvedValue({ ...provider, category: 'image', model: 'gpt-image-2.6-flare' })
+    dbMock.aiProvider.findMany = vi.fn().mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+
+  it('sends a supported aspect size without response_format and returns b64_json', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: [{ b64_json: 'mock-base64' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const image = await aiClient.generateImage('a cinematic frame', undefined, { width: 1344, height: 768 })
+
+    expect(image).toBe('mock-base64')
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(requestBody).toMatchObject({ model: 'gpt-image-2.6-flare', size: '1536x1024' })
+    expect(requestBody).not.toHaveProperty('response_format')
+  })
+
+  it('downloads and returns image data when the provider responds with a URL', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ url: 'https://images.example/result.png' }] }))
+      .mockResolvedValueOnce(new Response(Uint8Array.from([1, 2, 3]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const image = await aiClient.generateImage('a cinematic frame')
+
+    expect(image).toBe('AQID')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][0]).toBe('https://images.example/result.png')
   })
 })

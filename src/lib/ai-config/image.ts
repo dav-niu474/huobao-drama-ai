@@ -2,6 +2,19 @@ import { AsyncTaskError, fetchReferenceImagesAsBase64, userIdContext } from './s
 import { getGenerationProvider } from './providers'
 import { withAiRetry, withGenerationSubmitRetry, friendlyUpstreamError } from './retry'
 
+const IMAGE_REQUEST_TIMEOUT_MS = 120_000
+
+async function fetchImageRequest(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(IMAGE_REQUEST_TIMEOUT_MS) })
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new Error('图片生成请求超时（120 秒），请稍后重试')
+    }
+    throw error
+  }
+}
+
 export const imageMethods = {
   async generateImage(
     prompt: string,
@@ -13,6 +26,11 @@ export const imageMethods = {
       throw new Error('未配置图片生成供应商。请在设置中配置 API Key。')
     }
 
+    const dimensionsSize = options?.width && options?.height
+      ? `${options.width}x${options.height}`
+      : undefined
+    const requestedSize = options?.size ?? dimensionsSize ?? '1024x1024'
+
     // z-ai-sdk: use z-ai-web-dev-sdk for image generation (no API key required)
     if (provider.provider === 'z-ai-sdk') {
       try {
@@ -20,7 +38,6 @@ export const imageMethods = {
         const zai = await ZAI.create()
         const allowedSizes = ['1024x1024', '768x1344', '864x1152', '1344x768', '1152x864', '1440x720', '720x1440'] as const
         type AllowedSize = typeof allowedSizes[number]
-        const requestedSize = options?.size ?? '1024x1024'
         const size: AllowedSize = (allowedSizes as readonly string[]).includes(requestedSize)
           ? (requestedSize as AllowedSize)
           : '1024x1024'
@@ -40,7 +57,7 @@ export const imageMethods = {
           const imageUrl = (result.data?.[0] as Record<string, unknown>)?.url as string | undefined
           if (imageUrl) {
             // Fetch and convert to base64
-            const imgRes = await fetch(imageUrl)
+            const imgRes = await fetchImageRequest(imageUrl)
             const imgBuf = Buffer.from(await imgRes.arrayBuffer())
             return imgBuf.toString('base64')
           }
@@ -57,7 +74,7 @@ export const imageMethods = {
     const { getImageAdapter } = await import('@/lib/adapters/image')
     const adapter = getImageAdapter(provider.provider)
     const config = { baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: provider.model }
-    const size = options?.size ?? '1024x1024'
+    const size = requestedSize
 
     // Pre-fetch reference images as base64 for providers that need inline data (e.g., Gemini)
     let referenceImagesData: Array<{ base64: string; mimeType: string }> | undefined
@@ -75,7 +92,11 @@ export const imageMethods = {
     // 提交请求 + 解析响应整体接入重试（429/5xx/网络抖动自动退避重试；
     // AsyncTaskError 的报错文案不命中瞬态规则，不会被重复提交）
     const parsed = await withGenerationSubmitRetry(async () => {
-      const res = await fetch(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(req.body) })
+      const res = await fetchImageRequest(req.url, {
+        method: req.method,
+        headers: req.headers,
+        body: JSON.stringify(req.body),
+      })
 
       if (!res.ok) {
         const text = await res.text().catch(() => 'Unknown error')
@@ -88,7 +109,7 @@ export const imageMethods = {
 
     // Sync response with URL
     if (!parsed.isAsync && parsed.imageUrl) {
-      const imgRes = await fetch(parsed.imageUrl)
+      const imgRes = await fetchImageRequest(parsed.imageUrl)
       const buffer = Buffer.from(await imgRes.arrayBuffer())
       return buffer.toString('base64')
     }
@@ -122,13 +143,13 @@ export const imageMethods = {
 
     for (let i = 0; i < maxPolls; i++) {
       await new Promise((r) => setTimeout(r, interval))
-      const pollRes = await fetch(pollReq.url, { method: pollReq.method, headers: pollReq.headers })
+      const pollRes = await fetchImageRequest(pollReq.url, { method: pollReq.method, headers: pollReq.headers })
       const pollData = await pollRes.json()
       const pollParsed = adapter.parsePollResponse(pollData)
 
       if (pollParsed.status === 'completed') {
         if (pollParsed.imageUrl) {
-          const imgRes = await fetch(pollParsed.imageUrl)
+          const imgRes = await fetchImageRequest(pollParsed.imageUrl)
           const buffer = Buffer.from(await imgRes.arrayBuffer())
           return buffer.toString('base64')
         }

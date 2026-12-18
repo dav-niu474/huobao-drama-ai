@@ -17,6 +17,7 @@ import {
 } from '@/lib/grid'
 import { getImageAdapter } from '@/lib/adapters/image'
 import { saveMediaFile } from '@/lib/file-storage'
+import { friendlyUpstreamError } from '@/lib/ai-config/retry'
 
 // POST /api/ai/grid/generate — Generate a grid image
 export async function POST(request: NextRequest) {
@@ -147,11 +148,12 @@ export async function POST(request: NextRequest) {
         method: req.method,
         headers: req.headers,
         body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(120_000),
       })
 
       if (!res.ok) {
         const text = await res.text().catch(() => 'Unknown error')
-        const errorMsg = `图片生成API错误 (${res.status}): ${text.slice(0, 300)}`
+        const errorMsg = friendlyUpstreamError(res.status, text)
         await db.imageGeneration.update({
           where: { id: imageGeneration.id },
           data: { status: 'failed', errorMsg },
@@ -185,7 +187,7 @@ export async function POST(request: NextRequest) {
       // Handle sync response with URL
       if (!parsed.isAsync && parsed.imageUrl) {
         // Download the image and save to file storage
-        const imgRes = await fetch(parsed.imageUrl)
+        const imgRes = await fetch(parsed.imageUrl, { signal: AbortSignal.timeout(120_000) })
         const buffer = Buffer.from(await imgRes.arrayBuffer())
         const saveResult = await saveMediaFile(buffer, {
           mimeType: 'image/png',
@@ -281,7 +283,9 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Failed to generate grid image:', error)
-    const message = error instanceof Error ? error.message : 'Unknown error'
+    const message = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+      ? '图片生成请求超时（120 秒），请稍后重试'
+      : error instanceof Error ? error.message : String(error)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

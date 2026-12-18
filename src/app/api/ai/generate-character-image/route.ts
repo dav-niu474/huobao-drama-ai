@@ -256,9 +256,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Failed to generate character image:', error)
-    return NextResponse.json(
-      { error: 'Failed to generate character image' },
-      { status: 500 }
-    )
+    const message = error instanceof Error ? error.message : String(error)
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

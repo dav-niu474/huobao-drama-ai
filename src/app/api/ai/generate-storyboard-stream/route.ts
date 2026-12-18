@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
           data: { storyboardStatus: 'failed' },
         }).catch(() => {})
 
-        const message = error instanceof Error ? error.message : 'Failed to generate storyboard'
+        const message = error instanceof Error ? error.message : String(error)
         controller.enqueue(encoder.encode(sendEvent({
           step: 'error',
           message,
