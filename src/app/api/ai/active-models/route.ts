@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getActiveProviderForUser, type AiCategory } from '@/lib/ai-config'
+import { getGenerationProvider, type AiCategory } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 
 // GET /api/ai/active-models - Get currently active models for each category
@@ -19,7 +19,7 @@ export async function GET() {
     const result: Record<string, { provider: string; model: string; name: string } | null> = {}
 
     for (const cat of categories) {
-      const provider = await getActiveProviderForUser(cat, userId)
+      const provider = await getGenerationProvider(cat, userId)
       result[cat] = provider
         ? { provider: provider.provider, model: provider.model, name: provider.name }
         : null

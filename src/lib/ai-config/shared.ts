@@ -25,6 +25,8 @@ import { PROVIDER_PRESETS, type AiCategory, type ProviderPreset } from '@/lib/pr
 
 // AsyncLocalStorage for per-request userId propagation into aiClient methods
 export const userIdContext = new AsyncLocalStorage<string>()
+export type GenerationContext = { selection?: { provider?: string; model?: string }; episodeId?: string; dramaId?: string; resolved?: Partial<Record<AiCategory, unknown>> }
+export const generationContext = new AsyncLocalStorage<GenerationContext>()
 
 // ============================================================
 // Placeholder API key detection

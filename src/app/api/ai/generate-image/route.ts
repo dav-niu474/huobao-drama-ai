@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { aiClient, userIdContext } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getGenerationProvider } from '@/lib/ai-config'
 import {
   collectStoryboardReferences,
   buildEnhancedPrompt,
@@ -70,17 +70,6 @@ export async function POST(request: NextRequest) {
 
     imageSize = size || '1024x1024'
 
-    // Resolve provider/model info for cost tracking
-    try {
-      const provider = await getActiveProviderForUser('image', auth.userId)
-      if (provider) {
-        providerName = provider.provider
-        modelName = provider.model
-      }
-    } catch {
-      // non-critical
-    }
-
     // Resolve dramaId from storyboard/character/scene
     let dramaStyleTemplate = ''
     try {
@@ -103,6 +92,10 @@ export async function POST(request: NextRequest) {
         const drama = await db.drama.findUnique({ where: { id: dramaId }, select: { styleTemplate: true } })
         dramaStyleTemplate = drama?.styleTemplate || ''
       }
+      generationContext.enterWith({ episodeId, dramaId })
+      // Resolve after context is set so episode/project locks apply (and cache).
+      const provider = await getGenerationProvider('image', auth.userId)
+      if (provider) { providerName = provider.provider; modelName = provider.model }
     } catch {
       // non-critical
     }

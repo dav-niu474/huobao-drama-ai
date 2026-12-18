@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { aiClient, userIdContext } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
 
@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
       const character = await db.character.findUnique({ where: { id: body.characterId }, include: { drama: { select: { userId: true } } } })
       if (!character) return NextResponse.json({ error: 'Character not found' }, { status: 404 })
       if (character.drama.userId && character.drama.userId !== auth.userId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      generationContext.enterWith({ dramaId: character.dramaId })
       const labels: Record<View, string> = { front: '正面全身', side: '侧面全身', back: '背面全身' }
       const results: Array<{ view: View; success: true; imageUrl: string } | { view: View; success: false; error: string }> = []
       for (const view of views) {

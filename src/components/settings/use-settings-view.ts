@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset } from '@/lib/api'
@@ -237,22 +237,49 @@ export function useSettingsView() {
     setWorkspaceModel(category, selection)
     const chosen = decodeModelSelection(selection)
     if (!chosen.provider || !chosen.model) return
-    const userRecord = userProvidersData[category]?.find((p) => p.provider === chosen.provider)
+    // A supplier is added once (one category row, e.g. llm) but its models
+    // span capabilities. Look the record up across ALL categories, otherwise
+    // picking its image/video/tts model silently saved nothing server-side
+    // and generation fell back to the builtin provider.
+    const allUser = Object.values(userProvidersData).flat()
+    const userRecord = allUser.find((p) => p.provider === chosen.provider && p.apiKey)
+      ?? allUser.find((p) => p.provider === chosen.provider)
     try {
       if (userRecord) {
         const result = await api.userProvider.save({ category, provider: chosen.provider, apiKey: userRecord.apiKey, baseUrl: userRecord.baseUrl, model: chosen.model, protocol: userRecord.protocol, models: userRecord.models, isActive: true })
         setUserProvidersData(result.providers as Record<string, ProviderConfig[]>)
       } else {
-        const globalRecord = providersData[category]?.find((p) => p.provider === chosen.provider)
+        const allGlobal = Object.values(providersData).flat()
+        const globalRecord = allGlobal.find((p) => p.provider === chosen.provider)
         if (globalRecord) {
           const result = await api.userProvider.save({ category, provider: chosen.provider, apiKey: '', baseUrl: globalRecord.baseUrl, model: chosen.model, protocol: globalRecord.protocol, models: globalRecord.models, isActive: true })
           setUserProvidersData(result.providers as Record<string, ProviderConfig[]>)
+        } else {
+          toast({ title: ts('saveFailed'), description: '未找到该供应商配置，请先在 Providers 中添加。', variant: 'destructive' })
         }
       }
     } catch (err) {
       toast({ title: ts('saveFailed'), description: String(err), variant: 'destructive' })
     }
   }, [setWorkspaceModel, userProvidersData, providersData, setUserProvidersData, updateProvidersFromResponse, toast, ts])
+
+  // One-time sync: selections made before cross-category saving existed live
+  // only in localStorage; push them to the server so generation honors them.
+  const syncedSelections = useRef(false)
+  useEffect(() => {
+    if (syncedSelections.current) return
+    const loaded = Object.values(userProvidersData).flat().length + Object.values(providersData).flat().length
+    if (!loaded) return
+    syncedSelections.current = true
+    ;(['llm', 'image', 'video', 'tts'] as AiCategory[]).forEach((cat) => {
+      const sel = workspaceModels?.[cat]
+      if (!sel || !sel.includes('::')) return
+      const chosen = decodeModelSelection(sel)
+      const active = userProvidersData[cat]?.find((r) => r.isActive)
+      if (active?.provider === chosen.provider && active?.model === chosen.model) return
+      void selectWorkspaceModel(cat, sel)
+    })
+  }, [userProvidersData, providersData, workspaceModels, selectWorkspaceModel])
 
   // Handle deleting user provider config
   const handleDeleteUserProvider = useCallback(

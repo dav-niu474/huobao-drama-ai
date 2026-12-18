@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { aiClient } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
+import { requireAuth } from '@/lib/auth-helpers'
 import { collectCharacterReferences } from '@/lib/reference-collector'
 import { saveMediaFile } from '@/lib/file-storage'
 
@@ -19,6 +20,7 @@ export async function GET(
     if (!character) {
       return NextResponse.json({ error: 'Character not found' }, { status: 404 })
     }
+    generationContext.enterWith({ dramaId: character.dramaId })
 
     const appearances = await db.characterAppearance.findMany({
       where: { characterId },
@@ -44,6 +46,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
     const { id: characterId } = await params
 
     const character = await db.character.findUnique({
@@ -110,11 +114,11 @@ export async function POST(
       )
 
       // Generate image with reference images for character consistency
-      const base64Image = await aiClient.generateImage(prompt, negativePrompt, {
+      const base64Image = await userIdContext.run(auth.userId, () => aiClient.generateImage(prompt, negativePrompt, {
         width: 1024,
         height: 1024,
         referenceImages: autoRefs.length > 0 ? autoRefs : undefined,
-      })
+      }))
 
       // Save to file storage instead of base64 data URL
       const saveResult = await saveMediaFile(base64Image, {
@@ -129,11 +133,11 @@ export async function POST(
 
       // Use AI Vision to extract a text description from the generated image
       try {
-        const visionResult = await aiClient.chat(
+        const visionResult = await userIdContext.run(auth.userId, () => aiClient.chat(
           '请描述这个角色形象的外貌特征，包括发型、发色、肤色、五官、服装、配饰等细节。用简洁的中文描述，不超过200字。',
           '你是一个专业的角色设计描述专家，擅长从图片中提取角色的外观特征描述。',
           { max_tokens: 500, temperature: 0.3 }
-        )
+        ))
         if (visionResult && !finalDescription) {
           finalDescription = visionResult
         }

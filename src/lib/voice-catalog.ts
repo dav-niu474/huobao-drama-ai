@@ -154,8 +154,8 @@ export function getAllVoices(): VoiceEntry[] {
  */
 export async function getActiveProviderVoices(): Promise<VoiceEntry[]> {
   try {
-    const { getActiveProviderForUser } = await import('@/lib/ai-config')
-    const provider = await getActiveProviderForUser('tts')
+    const { getGenerationProvider } = await import('@/lib/ai-config')
+    const provider = await getGenerationProvider('tts')
     if (provider && VOICE_CATALOG[provider.provider]) {
       return VOICE_CATALOG[provider.provider]
     }

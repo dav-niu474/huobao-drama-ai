@@ -28,6 +28,8 @@ import type { CharImagesPanelProps } from './types'
 
 export function CharImagesPanel({
   characters,
+  dramaId,
+  episodeId,
   aiLoading,
   generatingCharImg,
   batchProgress,
@@ -45,7 +47,7 @@ export function CharImagesPanel({
   const [viewsGenerating, setViewsGenerating] = useState<string | null>(null)
 
   const generateViews = async (charId: string, name: string) => {
-    if (!(await requestImageCostConfirm(3, `生成「${name}」三视图（正面 / 侧面 / 背面）`))) return
+    if (!(await requestImageCostConfirm(3, `生成「${name}」三视图（正面 / 侧面 / 背面）`, { dramaId, episodeId }))) return
     setViewsGenerating(charId)
     try {
       const res = await fetch('/api/ai/generate-character-views', {

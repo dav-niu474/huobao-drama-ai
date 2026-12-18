@@ -13,7 +13,7 @@ import {
   CapabilityRegistry,
   type ProviderRecord,
 } from '@starstage/agent-core/providers'
-import { getActiveProviderForUser, userIdContext } from '@/lib/ai-config'
+import { getGenerationProvider, userIdContext } from '@/lib/ai-config'
 import { getImageAdapter } from '@/lib/adapters/image'
 import { getVideoAdapter } from '@/lib/adapters/video'
 import { getTTSAdapter } from '@/lib/adapters/tts'
@@ -113,7 +113,7 @@ export function createHostToolHandlers({ userId, dramaId: contextDramaId, episod
       try {
         const drama = await resolveDramaId(asString(input.dramaId), asString(input.episodeId))
         const result = await userIdContext.run(userId, async () => {
-          const provider = await getActiveProviderForUser('image', userId)
+          const provider = await getGenerationProvider('image', userId)
           if (!provider) throw toolError('未配置图片生成供应商，请先在设置中配置。')
           const adapter = getImageAdapter(provider.provider)
           const config = { baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: input.model ?? provider.model }
@@ -138,7 +138,7 @@ export function createHostToolHandlers({ userId, dramaId: contextDramaId, episod
       try {
         await resolveDramaId(asString(input.dramaId), asString(input.episodeId))
         return await userIdContext.run(userId, async () => {
-          const provider = await getActiveProviderForUser('video', userId)
+          const provider = await getGenerationProvider('video', userId)
           if (!provider) throw toolError('未配置视频生成供应商，请先在设置中配置。')
           const adapter = getVideoAdapter(provider.provider)
           const config = { baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: input.model ?? provider.model }
@@ -157,7 +157,7 @@ export function createHostToolHandlers({ userId, dramaId: contextDramaId, episod
       try {
         await resolveDramaId(asString(input.dramaId), asString(input.episodeId))
         return await userIdContext.run(userId, async () => {
-          const provider = await getActiveProviderForUser('tts', userId)
+          const provider = await getGenerationProvider('tts', userId)
           if (!provider) throw toolError('未配置语音合成供应商，请先在设置中配置。')
           const adapter = getTTSAdapter(provider.provider)
           const config = { baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: input.model ?? provider.model }

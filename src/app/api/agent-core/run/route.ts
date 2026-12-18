@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getGenerationProvider } from '@/lib/ai-config'
 import { runCrewAgent } from '@/lib/agent-core-host'
 import { resolveClaudeEndpoint } from '@/lib/claude-endpoint'
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
   const userId = (session.user as any).id as string
   let provider: { provider?: string; apiKey?: string; baseUrl?: string; model?: string } | null = null
   try {
-    provider = await getActiveProviderForUser('llm', userId)
+    provider = await getGenerationProvider('llm', userId)
   } catch {
     // Provider lookup failures are represented by runCrewAgent's normal error event.
   }

@@ -224,6 +224,8 @@ export interface StoryboardPanelProps {
 }
 
 export interface CharImagesPanelProps {
+  dramaId?: string
+  episodeId?: string
   characters: Character[]
   aiLoading: boolean
   generatingCharImg: string | null

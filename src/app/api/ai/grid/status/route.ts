@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getProviderForUserSelection } from '@/lib/ai-config'
 import { db } from '@/lib/db'
 import { getImageAdapter } from '@/lib/adapters/image'
 import { saveMediaFile } from '@/lib/file-storage'
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get the provider for polling (respect user-level keys)
-    const provider = await getActiveProviderForUser('image', auth.userId)
+    const provider = await getProviderForUserSelection('image', { provider: imageGeneration.provider, model: imageGeneration.model }, auth.userId)
     if (!provider) {
       return NextResponse.json(
         { status: 'failed', error: '未配置图片生成供应商' },

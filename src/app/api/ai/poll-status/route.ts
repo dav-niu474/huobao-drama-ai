@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getActiveProvider } from '@/lib/ai-config'
+import { getProviderForUserSelection } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
 import { db } from '@/lib/db'
@@ -19,15 +19,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing category or taskId' }, { status: 400 })
     }
 
-    const provider = await getActiveProvider(category)
-    if (!provider) {
-      return NextResponse.json({ error: 'No active provider' }, { status: 400 })
-    }
     const generation = category === 'image'
       ? await db.imageGeneration.findFirst({ where: { taskId } })
       : category === 'video'
         ? await db.videoGeneration.findFirst({ where: { taskId } })
         : null
+    const provider = generation?.provider
+      ? await getProviderForUserSelection(category, { provider: generation.provider, model: generation.model }, auth.userId)
+      : null
+    if (!provider) return NextResponse.json({ error: '提交任务的供应商已失效，请检查设置中的供应商和 API Key' }, { status: 409 })
     const state = generation ? { generationId: generation.id, attemptCount: generation.attemptCount, submitState: generation.submitState, adoptState: generation.adoptState } : {}
 
     if (category === 'image') {

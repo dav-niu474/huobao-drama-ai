@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { aiClient, userIdContext, getActiveProviderForUser } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext, getGenerationProvider } from '@/lib/ai-config'
 import { db } from '@/lib/db'
 import { requireAuth } from '@/lib/auth-helpers'
 import { recordGenerationCost, calcVideoCredits } from '@/lib/cost-tracker'
@@ -63,10 +63,11 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       )
     }
+    generationContext.enterWith({ episodeId: storyboard.episodeId })
 
     // Resolve provider/model info for cost tracking
     try {
-      const provider = await getActiveProviderForUser('video', auth.userId)
+      const provider = await getGenerationProvider('video', auth.userId)
       if (provider) {
         providerName = provider.provider
         modelName = provider.model

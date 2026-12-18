@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getGenerationProvider } from '@/lib/ai-config'
 import { getTTSAdapter } from '@/lib/adapters/tts'
 import { requireAuth } from '@/lib/auth-helpers'
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       : '你好，这是一个语音样例，用于试听音色效果。')
 
     // Get active TTS provider (respect user-level keys)
-    const provider = await getActiveProviderForUser('tts', auth.userId)
+    const provider = await getGenerationProvider('tts', auth.userId)
     if (!provider) {
       return NextResponse.json(
         { error: '未配置TTS供应商，请在设置中配置API Key' },
