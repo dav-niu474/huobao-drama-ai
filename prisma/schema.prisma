@@ -297,6 +297,8 @@ model AiProvider {
   sort      Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  protocol  String?
+  models    String? // JSON array of { id, name, capabilities }
 
   @@unique([category, provider])
 }
@@ -315,6 +317,8 @@ model UserProvider {
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  protocol  String?
+  models    String? // JSON array of { id, name, capabilities }
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

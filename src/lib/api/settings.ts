@@ -15,6 +15,8 @@ export const settings = {
       baseUrl?: string
       model?: string
       isActive?: boolean
+      protocol?: string
+      models?: string | null
     }) =>
       request<{ providers: Record<AiCategory, ProviderConfig[]> }>('/api/settings', {
         method: 'POST',
@@ -26,7 +28,7 @@ export const settings = {
     // Used by the Settings page Edit mode to populate the model list.
     discoverModels: (baseUrl: string, apiKey: string, protocol?: string) =>
       request<{
-        models: Array<{ id: string; name: string; type: string; typeLabel?: string }>
+        models: Array<{ id: string; name: string; type: string; capability: 'llm'|'image'|'video'|'tts'; typeLabel?: string }>
       }>('/api/settings/discover-models', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -65,6 +67,8 @@ export const settings = {
       baseUrl?: string
       model?: string
       isActive?: boolean
+      protocol?: string
+      models?: string | null
     }) =>
       request<{ providers: Record<string, ProviderConfig[]> }>('/api/settings/user-provider', {
         method: 'POST',

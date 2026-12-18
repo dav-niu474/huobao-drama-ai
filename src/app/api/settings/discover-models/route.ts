@@ -53,9 +53,10 @@ export async function POST(request: NextRequest) {
     })
 
     if (!res.ok) {
-      const text = await res.text().catch(() => 'Unknown')
+      await res.text().catch(() => '')
+      const message = res.status === 401 || res.status === 403 ? 'API Key 无效或无权限，请检查 Key 后重试' : res.status === 404 ? '地址不对，请检查 Base URL 后重试' : '获取模型列表失败，请检查配置后重试'
       return NextResponse.json(
-        { error: `连接失败 (${res.status}): ${text.slice(0, 200)}` },
+        { error: message },
         { status: 400 }
       )
     }
@@ -68,19 +69,23 @@ export async function POST(request: NextRequest) {
         const id = m.id || m.name || ''
         if (!id) return null
         const typeInfo = inferModelType(id)
+        const capability = typeInfo.mediaType === 'text' ? 'llm' : typeInfo.mediaType === 'audio' ? 'tts' : typeInfo.mediaType
         return {
           id,
           name: m.name || id,
           type: typeInfo.mediaType,
           typeLabel: typeInfo.label,
+          capability,
         }
       })
       .filter((m): m is NonNullable<typeof m> => m !== null)
 
     return NextResponse.json({ models })
   } catch (err: any) {
+    const message = err?.name === 'TimeoutError' || err?.name === 'AbortError' || /timeout|network|fetch failed/i.test(String(err?.message))
+      ? '连接超时，请检查网络后重试' : '获取模型列表失败，请检查 API Key 和 Base URL 后重试'
     return NextResponse.json(
-      { error: `获取模型列表失败: ${err?.message ?? String(err)}` },
+      { error: message },
       { status: 500 }
     )
   }

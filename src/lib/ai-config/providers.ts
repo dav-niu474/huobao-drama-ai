@@ -14,6 +14,8 @@ export interface ProviderConfig {
   baseUrl: string
   model: string
   isActive: boolean
+  protocol?: string
+  models?: string | null
 }
 
 /**
@@ -60,6 +62,7 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
     const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === dbProvider.provider)
     const needsNoKey = noKeyProviders.includes(dbProvider.provider)
     const realDbKey = isPlaceholderKey(dbProvider.apiKey) ? '' : dbProvider.apiKey
+    const extendedProvider = dbProvider as typeof dbProvider & { protocol?: string | null; models?: string | null }
     const envApiKey = preset?.envKey ? (process.env[preset.envKey] || process.env[preset.envKey.toLowerCase()] || '') : ''
     const realEnvKey = isPlaceholderKey(envApiKey) ? '' : envApiKey
     // Only use this DB record if it has a non-placeholder apiKey, can fall back to env, or doesn't need one
@@ -72,6 +75,8 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
         baseUrl: dbProvider.baseUrl || preset?.defaultBaseUrl || '',
         model: resolveModel(dbProvider.provider, dbProvider.model, preset),
         isActive: true,
+        protocol: extendedProvider.protocol || undefined,
+        models: extendedProvider.models,
       }
     }
   }
@@ -212,6 +217,8 @@ export async function getAllProviders(category: AiCategory): Promise<ProviderCon
       baseUrl: existing?.baseUrl || preset.defaultBaseUrl,
       model: existing?.model || preset.defaultModel,
       isActive: existing?.isActive ?? false,
+      protocol: (existing as typeof existing & {protocol?:string|null})?.protocol || undefined,
+      models: (existing as typeof existing & {models?:string|null})?.models,
     })
   }
 
@@ -226,6 +233,8 @@ export async function getAllProviders(category: AiCategory): Promise<ProviderCon
         baseUrl: dbP.baseUrl,
         model: dbP.model,
         isActive: dbP.isActive,
+        protocol: (dbP as typeof dbP & {protocol?:string|null}).protocol || undefined,
+        models: (dbP as typeof dbP & {models?:string|null}).models,
       })
     }
   }

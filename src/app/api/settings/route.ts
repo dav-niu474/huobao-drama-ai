@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await request.json()
-    const { category, provider, name, apiKey, baseUrl, model, isActive } = data
+    const { category, provider, name, apiKey, baseUrl, model, isActive, protocol, models } = data
 
     if (!category || !provider) {
       return NextResponse.json(
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
 
     // Only save full config if fields beyond category/provider/isActive are provided
     // This prevents handleSetActive from overwriting previously saved apiKey/baseUrl/model with empty strings
-    const hasConfigFields = apiKey !== undefined || baseUrl !== undefined || model !== undefined || name !== undefined
+    const hasConfigFields = apiKey !== undefined || baseUrl !== undefined || model !== undefined || name !== undefined || protocol !== undefined || models !== undefined
     if (hasConfigFields) {
       // Get existing config to merge (preserve fields not explicitly provided)
       const existing = await getExistingProviderConfig(category as AiCategory, provider)
@@ -117,6 +117,15 @@ export async function POST(request: NextRequest) {
         model: model !== undefined ? (model || existing?.model || '') : (existing?.model || ''),
         isActive: isActive ?? existing?.isActive ?? false,
       })
+      if (protocol !== undefined || models !== undefined) {
+        await db.aiProvider.update({
+          where: { category_provider: { category, provider } },
+          data: {
+            ...(protocol !== undefined ? { protocol: String(protocol) } : {}),
+            ...(models !== undefined ? { models: typeof models === 'string' ? models : JSON.stringify(models) } : {}),
+          },
+        })
+      }
     }
 
     // Return updated providers (admin sees full keys since they just saved)
