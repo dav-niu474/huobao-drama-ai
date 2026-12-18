@@ -9,7 +9,7 @@ import { db } from '@/lib/db'
 // These MUST be set before NextAuth initializes
 // ============================================================
 if (process.env.VERCEL && !process.env.NEXTAUTH_URL) {
-  // Vercel provides VERCEL_URL (e.g., "huobao-drama-ai.vercel.app")
+  // Vercel provides VERCEL_URL (e.g., "starstage-drama-ai.vercel.app")
   const vercelUrl = process.env.VERCEL_URL
   if (vercelUrl) {
     process.env.NEXTAUTH_URL = `https://${vercelUrl}`
@@ -71,7 +71,7 @@ function ensureNextAuthSecret(): string {
   // In development, generate a stable secret so sessions survive dev server restarts
   const stableSecret = crypto
     .createHash('sha256')
-    .update('huobao-drama-ai-dev-secret')
+    .update('starstage-drama-ai-dev-secret')
     .digest('base64')
   console.warn(
     '[auth] NEXTAUTH_SECRET not set, using stable dev secret. ' +

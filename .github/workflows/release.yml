@@ -49,6 +49,6 @@ jobs:
             ${{ steps.changelog.outputs.CHANGELOG }}
             
             ---
-            **部署地址**: https://huobao-drama-ai.vercel.app
+            **部署地址**: https://starstage-drama-ai.vercel.app
           draft: false
           prerelease: ${{ contains(steps.version.outputs.VERSION, '-') }}
