@@ -39,11 +39,12 @@ import { ScriptUploadDialog } from '@/components/script-upload-dialog'
 import { ModelSelector } from '@/components/model-selector'
 import { Input } from '@/components/ui/input'
 import type { AiCategory } from '@/lib/ai-config'
+import { MODEL_CATEGORY_LABELS } from '@/lib/provider-models'
 
 // ── main component ───────────────────────────────────────────
 
 export function ProjectListView() {
-  const { dramas, navigateToProject, navigateToSeries, navigateToEpisode, loading, tc, tp, tn, createOpen, setCreateOpen, createStep, setCreateStep, newProjectName, setNewProjectName, contentMode, setContentMode, aspectRatio, setAspectRatio, totalEpisodes, setTotalEpisodes, episodeDuration, setEpisodeDuration, newGenre, setNewGenre, newStyle, setNewStyle, targetPlatform, setTargetPlatform, modelLlm, setModelLlm, modelImage, setModelImage, modelVideo, setModelVideo, modelTts, setModelTts, creating, uploadOpen, setUploadOpen, deleteTarget, setDeleteTarget, deleting, searchQuery, setSearchQuery, genreFilter, setGenreFilter, sortBy, setSortBy, genreOptions, visibleDramas, fetchDramas, resetWizard, handleCreate, handleDelete, perms } = useProjectList()
+  const { dramas, navigateToProject, navigateToSeries, navigateToEpisode, navigateToSettings, loading, tc, tp, tn, createOpen, setCreateOpen, createStep, setCreateStep, newProjectName, setNewProjectName, contentMode, setContentMode, aspectRatio, setAspectRatio, totalEpisodes, setTotalEpisodes, episodeDuration, setEpisodeDuration, newGenre, setNewGenre, newStyle, setNewStyle, targetPlatform, setTargetPlatform, modelLlm, setModelLlm, modelImage, setModelImage, modelVideo, setModelVideo, modelTts, setModelTts, creating, uploadOpen, setUploadOpen, deleteTarget, setDeleteTarget, deleting, searchQuery, setSearchQuery, genreFilter, setGenreFilter, sortBy, setSortBy, genreOptions, visibleDramas, fetchDramas, resetWizard, handleCreate, handleDelete, perms } = useProjectList()
 
   return (
     <div className="flex-1 flex flex-col">
@@ -246,7 +247,7 @@ export function ProjectListView() {
                 ] as const).map(([category, value, setter]) => (
                   <div key={category} className="flex items-center justify-between gap-3 py-2 border-b border-border/40 last:border-0">
                     <div className="flex flex-col">
-                      <span className="text-sm font-medium capitalize">{category}</span>
+                      <span className="text-sm font-medium">{MODEL_CATEGORY_LABELS[category]}</span>
                     </div>
                     <ModelSelector
                       category={category as AiCategory}
@@ -255,6 +256,14 @@ export function ProjectListView() {
                     />
                   </div>
                 ))}
+                {(!modelLlm || !modelImage || !modelVideo || !modelTts) && (
+                  <div className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+                    尚未配置的用途可以留空，仍可创建项目。前往设置页的 Models 配置默认模型后，可在这里选择。
+                    <Button variant="link" size="sm" className="h-auto p-0 ml-1 text-xs" onClick={() => { setCreateOpen(false); navigateToSettings() }}>
+                      前往设置
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
 

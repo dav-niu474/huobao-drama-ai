@@ -132,7 +132,7 @@ export function ProjectDetailDialogs({ state }: { state: ProjectDetailState }) {
             <div className="space-y-3">
               {/* LLM */}
               <div className="flex items-center gap-3">
-                <span className="text-sm font-medium w-16 shrink-0">LLM</span>
+                <span className="text-sm font-medium w-20 shrink-0">语言模型</span>
                 <ModelSelector
                   category="llm"
                   value={defaultLockConfig.llm || ''}
@@ -152,7 +152,7 @@ export function ProjectDetailDialogs({ state }: { state: ProjectDetailState }) {
 
               {/* Image */}
               <div className="flex items-center gap-3">
-                <span className="text-sm font-medium w-16 shrink-0">{tc('edit')}</span>
+                <span className="text-sm font-medium w-20 shrink-0">图片模型</span>
                 <ModelSelector
                   category="image"
                   value={defaultLockConfig.image || ''}
@@ -172,7 +172,7 @@ export function ProjectDetailDialogs({ state }: { state: ProjectDetailState }) {
 
               {/* Video */}
               <div className="flex items-center gap-3">
-                <span className="text-sm font-medium w-16 shrink-0">Video</span>
+                <span className="text-sm font-medium w-20 shrink-0">视频模型</span>
                 <ModelSelector
                   category="video"
                   value={defaultLockConfig.video || ''}
@@ -192,7 +192,7 @@ export function ProjectDetailDialogs({ state }: { state: ProjectDetailState }) {
 
               {/* TTS */}
               <div className="flex items-center gap-3">
-                <span className="text-sm font-medium w-16 shrink-0">TTS</span>
+                <span className="text-sm font-medium w-20 shrink-0">配音模型</span>
                 <ModelSelector
                   category="tts"
                   value={defaultLockConfig.tts || ''}
