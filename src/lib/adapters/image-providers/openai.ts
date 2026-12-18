@@ -1,5 +1,6 @@
 import type { ImageProviderAdapter, ProviderRequest, ReferenceImageData } from '../types'
 import { joinProviderUrl } from '../url'
+import { parseSize } from '../utils/image'
 
 export class OpenAIImageAdapter implements ImageProviderAdapter {
   buildGenerateRequest(
@@ -8,13 +9,25 @@ export class OpenAIImageAdapter implements ImageProviderAdapter {
   ): ProviderRequest {
     const url = joinProviderUrl(config.baseUrl, '/v1', '/images/generations')
 
+    const model = config.model.toLowerCase()
+    const isGptImage = model.startsWith('gpt-image')
+    const requestedSize = params.size || '1024x1024'
+    const { width, height } = parseSize(requestedSize)
+    let size = requestedSize
+    if (isGptImage && requestedSize !== 'auto') {
+      if (width === height) size = '1024x1024'
+      else if (width > height) size = '1536x1024'
+      else size = '1024x1536'
+    }
+
     const body: Record<string, unknown> = {
       model: config.model,
       prompt: params.prompt,
-      size: params.size || '1024x1024',
+      size,
       n: 1,
-      response_format: 'url',
     }
+    // GPT Image models only return b64_json and reject response_format.
+    if (!isGptImage) body.response_format = 'url'
 
     // OpenAI GPT-Image-1 supports reference images via the image field
     // Also works with Chatfire and other OpenAI-compatible providers

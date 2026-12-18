@@ -163,7 +163,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Failed to generate character sheet:', error)
-    const message = error instanceof Error ? error.message : 'Failed to generate character sheet'
+    const message = error instanceof Error ? error.message : String(error)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
