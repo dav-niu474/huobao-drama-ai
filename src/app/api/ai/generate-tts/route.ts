@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { aiClient, userIdContext, getActiveProviderForUser } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext, getGenerationProvider } from '@/lib/ai-config'
 import { db } from '@/lib/db'
 import { requireAuth } from '@/lib/auth-helpers'
 import { recordGenerationCost, calcTtsCredits } from '@/lib/cost-tracker'
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       )
     }
+    generationContext.enterWith({ episodeId: storyboard.episodeId })
 
     // Use provided text, or fall back to storyboard dialogue
     const ttsText = text || storyboard.dialogue || ''
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
 
     // Resolve provider/model info for cost tracking
     try {
-      const provider = await getActiveProviderForUser('tts', auth.userId)
+      const provider = await getGenerationProvider('tts', auth.userId)
       if (provider) {
         providerName = provider.provider
         modelName = provider.model

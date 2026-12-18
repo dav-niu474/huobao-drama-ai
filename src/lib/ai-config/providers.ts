@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { PROVIDER_PRESETS, type AiCategory } from '@/lib/provider-presets'
-import { isPlaceholderKey } from './shared'
+import { isPlaceholderKey, generationContext } from './shared'
+import { selectGenerationModel } from './resolution'
 
 // ============================================================
 // DB-backed provider config
@@ -83,6 +84,7 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
         imagePriceCurrency: dbProvider.imagePriceCurrency,
       }
     }
+    throw new Error(`平台${category}供应商「${dbProvider.name || dbProvider.provider}」缺少有效 API Key，请前往设置检查配置。`)
   }
 
   // Fallback: check env vars (only for providers that have env keys)
@@ -112,8 +114,11 @@ export async function getActiveProvider(category: AiCategory): Promise<ProviderC
     }
   }
 
-  // Fallback: for ALL categories, try z-ai-sdk (no API key required)
-  // This ensures the app works out-of-the-box without any configuration
+  // Only use the built-in provider when no configured external provider exists.
+  const configuredPlatform = await db.aiProvider.findMany({ where: { category } })
+  if (configuredPlatform.some((row) => row.apiKey && !isPlaceholderKey(row.apiKey))) return null
+
+  // Fallback: for ALL categories, try z-ai-sdk (no API key required).
   const zAiPreset = PROVIDER_PRESETS[category]?.find((p) => p.provider === 'z-ai-sdk')
   if (zAiPreset) {
     return {
@@ -176,6 +181,15 @@ export async function getActiveProviderForUser(category: AiCategory, userId?: st
     if (userProvider?.provider) {
       const selected = await resolvePlatformProvider(category, userProvider.provider, userProvider.model || undefined, userId)
       if (selected) return selected
+      throw selectionError(category, userProvider.provider, userProvider.model)
+    }
+    // A saved personal provider is a real configuration, even if it is no
+    // longer active. Do not disguise a missing Models choice with the builtin.
+    const configuredUserProvider = await db.userProvider.findFirst({ where: { userId, category, apiKey: { not: '' } } })
+    if (configuredUserProvider && !isPlaceholderKey(configuredUserProvider.apiKey)) {
+      const platform = await getActiveProvider(category)
+      if (platform) return platform
+      throw new Error(`已配置${category}供应商，请前往设置 → Models 选择可用模型。`)
     }
   }
   return getActiveProvider(category)
@@ -214,6 +228,11 @@ async function resolvePlatformProvider(category: AiCategory, providerSlug: strin
   }
 }
 
+function selectionError(category: AiCategory, provider?: string, model?: string): Error {
+  const label = [provider, model].filter(Boolean).join(' · ')
+  return new Error(`所选${category}模型${label ? `「${label}」` : ''}不可用（供应商已删除、Key 缺失或无权限使用），请前往设置 → Models 重新选择或补全配置。`)
+}
+
 /** Resolve the provider explicitly chosen in Models/project config. */
 export async function getProviderForUserSelection(category: AiCategory, selection: { provider?: string; model?: string }, userId?: string): Promise<ProviderConfig | null> {
   if (!selection.provider) {
@@ -239,16 +258,76 @@ export async function getProviderForUserSelection(category: AiCategory, selectio
     }
     // Unknown to every enabled list (agent config / connection test): honor
     // it on the active provider as before.
+    if (!active) throw selectionError(category, undefined, selection.model)
     return { ...active, model: selection.model }
   }
   if (userId) {
-    const up = await db.userProvider.findUnique({ where: { userId_category_provider: { userId, category, provider: selection.provider } } }) as any
+    // Supplier added once under another category row still owns the key.
+    const up = (await db.userProvider.findUnique({ where: { userId_category_provider: { userId, category, provider: selection.provider } } })
+      ?? await db.userProvider.findFirst({ where: { userId, provider: selection.provider, apiKey: { not: '' } } })) as any
     if (up?.apiKey && !isPlaceholderKey(up.apiKey)) {
       const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === up.provider)
       return { category, provider: up.provider, name: up.name || preset?.name || up.provider, apiKey: up.apiKey, baseUrl: up.baseUrl || preset?.defaultBaseUrl || '', model: selection.model || resolveModel(up.provider, up.model, preset), isActive: true, protocol: up.protocol || undefined, models: up.models, imageUnitPrice: up.imageUnitPrice, imagePriceCurrency: up.imagePriceCurrency }
     }
   }
-  return resolvePlatformProvider(category, selection.provider, selection.model, userId)
+  const resolved = await resolvePlatformProvider(category, selection.provider, selection.model, userId)
+  if (resolved) return resolved
+  throw selectionError(category, selection.provider, selection.model)
+}
+
+/** The shared resolution path used by generation clients and image cost estimates. */
+export async function resolveProviderForGeneration(
+  category: AiCategory,
+  options: { userId?: string; episodeId?: string; dramaId?: string; selection?: { provider?: string; model?: string } } = {},
+): Promise<ProviderConfig | null> {
+  let episodeLock: unknown
+  let projectLock: unknown
+  let dramaId = options.dramaId
+  if (options.episodeId) {
+    const episode = await db.episode.findUnique({
+      where: { id: options.episodeId },
+      select: { lockedConfig: true, dramaId: true, drama: { select: { defaultLockedConfig: true } } },
+    }) as any
+    if (episode) {
+      episodeLock = episode.lockedConfig
+      dramaId = episode.dramaId
+      projectLock = episode.drama?.defaultLockedConfig
+    }
+  }
+  if (!projectLock && dramaId) {
+    const drama = await db.drama.findUnique({ where: { id: dramaId }, select: { defaultLockedConfig: true } }) as any
+    projectLock = drama?.defaultLockedConfig
+  }
+  const context = generationContext.getStore()
+  const selected = selectGenerationModel(
+    category,
+    episodeLock,
+    projectLock,
+    context?.selection ? JSON.stringify({ [category]: context.selection.provider ? `${context.selection.provider}::${context.selection.model || ''}` : context.selection.model }) : undefined,
+    options.selection,
+  )
+  if (selected.provider || selected.model) {
+    const provider = await getProviderForUserSelection(category, selected, options.userId)
+    if (!provider) throw selectionError(category, selected.provider, selected.model)
+    return provider
+  }
+  return getActiveProviderForUser(category, options.userId)
+}
+
+export async function getGenerationProvider(category: AiCategory, userId?: string, selection?: { provider?: string; model?: string }): Promise<ProviderConfig | null> {
+  const context = generationContext.getStore()
+  if (context?.resolved?.[category]) return context.resolved[category] as ProviderConfig
+  const provider = await resolveProviderForGeneration(category, {
+    userId,
+    episodeId: context?.episodeId,
+    dramaId: context?.dramaId,
+    selection,
+  })
+  if (context && provider) {
+    context.resolved ??= {}
+    context.resolved[category] = provider
+  }
+  return provider
 }
 
 function parseEnabledModelIds(models: string | null | undefined): string[] {

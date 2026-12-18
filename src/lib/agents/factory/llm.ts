@@ -1,5 +1,5 @@
 import { getOpenAIToolsForAgent } from '../tools/index'
-import { friendlyUpstreamError, getActiveProviderForUser, getProviderForUserSelection, withAiRetry } from '@/lib/ai-config'
+import { friendlyUpstreamError, getGenerationProvider, getProviderForUserSelection, withAiRetry } from '@/lib/ai-config'
 import type { AgentProgressCallback, ChatMessage, ToolCallMessage } from './types'
 
 // ============================================================
@@ -35,7 +35,9 @@ export async function callLLMWithTools(
   }
   finishReason: string
 }> {
-  const provider = await getProviderForUserSelection('llm', { provider: options.provider, model: options.model }, options.userId)
+  const provider = (options.provider || options.model)
+    ? await getProviderForUserSelection('llm', { provider: options.provider, model: options.model }, options.userId)
+    : await getGenerationProvider('llm', options.userId)
   if (!provider) {
     throw new Error('未配置 LLM 供应商。请在设置中配置 API Key。')
   }

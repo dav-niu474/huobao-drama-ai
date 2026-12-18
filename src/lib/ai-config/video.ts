@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { AsyncTaskError, userIdContext } from './shared'
-import { getActiveProviderForUser } from './providers'
+import { getGenerationProvider } from './providers'
 import { withAiRetry, withGenerationSubmitRetry, friendlyUpstreamError } from './retry'
 
 export const videoMethods = {
@@ -9,7 +9,7 @@ export const videoMethods = {
     prompt: string,
     firstFrameUrl?: string
   ): Promise<void> {
-    const provider = await getActiveProviderForUser('video', userIdContext.getStore())
+    const provider = await getGenerationProvider('video', userIdContext.getStore())
     if (!provider) {
       throw new Error('未配置视频生成供应商。请在设置中配置 API Key。')
     }

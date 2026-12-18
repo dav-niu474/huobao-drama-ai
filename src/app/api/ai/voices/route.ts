@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getGenerationProvider } from '@/lib/ai-config'
 import { VOICE_CATALOG, type VoiceEntry } from '@/lib/voice-catalog'
 import { requireAuth } from '@/lib/auth-helpers'
 
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const languageFilter = searchParams.get('language')
 
     // Get active TTS provider (respect user-level keys)
-    const activeProvider = await getActiveProviderForUser('tts', userId)
+    const activeProvider = await getGenerationProvider('tts', userId)
 
     // Collect voices from all providers or the specified one
     const allVoices: VoiceEntry[] = []

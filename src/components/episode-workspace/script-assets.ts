@@ -300,7 +300,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate scene image ───────────────────────────────
   
     const handleGenerateSceneImage = async (sceneId: string) => {
-      if (!(await requestImageCostConfirm(1, '生成场景图'))) return
+      if (!(await requestImageCostConfirm(1, '生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       setGeneratingSceneImg(sceneId)
       try {
         const result = await api.ai.generateSceneImage(sceneId) as Record<string, unknown>
@@ -323,7 +323,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate character image ───────────────────────────
   
     const handleGenerateCharImage = async (charId: string) => {
-      if (!(await requestImageCostConfirm(1, '生成角色主图'))) return
+      if (!(await requestImageCostConfirm(1, '生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       setGeneratingCharImg(charId)
       try {
         const result = await api.ai.generateCharacterImage(charId) as Record<string, unknown>
@@ -346,7 +346,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate character sheet (三视图) ──────────────────
   
     const handleGenerateCharSheet = async (characterId: string) => {
-      if (!(await requestImageCostConfirm(2, '生成角色设定图 + 肖像'))) return
+      if (!(await requestImageCostConfirm(2, '生成角色设定图 + 肖像', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       setGeneratingCharImg(characterId)
       try {
         await api.ai.generateCharacterSheet(characterId)
@@ -366,7 +366,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
         toast({ title: '该镜头没有图片提示词', variant: 'destructive' })
         return
       }
-      if (!(await requestImageCostConfirm(1, `生成镜头 ${storyboard.shotNumber} 图片`))) return
+      if (!(await requestImageCostConfirm(1, `生成镜头 ${storyboard.shotNumber} 图片`, { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       setGeneratingShotImg(storyboard.id)
       try {
         const result = await api.ai.generateImage(
@@ -406,7 +406,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '没有可生成的镜头图片' })
         return
       }
-      if (!(await requestImageCostConfirm(pending.length, '批量生成镜头图片'))) return
+      if (!(await requestImageCostConfirm(pending.length, '批量生成镜头图片', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: pending.length, message: '生成图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -490,7 +490,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
         return
       }
   
-      if (!(await requestImageCostConfirm(1, `生成 ${rows}×${cols} 宫格图（1 张拼图，覆盖 ${shotsToUse.length} 个镜头）`))) return
+      if (!(await requestImageCostConfirm(1, `生成 ${rows}×${cols} 宫格图（1 张拼图，覆盖 ${shotsToUse.length} 个镜头）`, { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       setGridState((prev) => ({ ...prev, isGeneratingGrid: true, gridConfig: config }))
       setBatchProgress({ current: 0, total: shotsToUse.length, message: '生成宫格图中...' })
   

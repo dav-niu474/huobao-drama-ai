@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
-import { aiClient, userIdContext, getActiveProviderForUser } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext, getGenerationProvider } from '@/lib/ai-config'
 import { db } from '@/lib/db'
 import {
   calculateGridResolution,
@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
       shotIds?: string[]
       gridMode?: string
     }
+    generationContext.enterWith({ episodeId, dramaId })
 
     // Validate required fields
     if (!prompt) {
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
 
     // Generate the grid image using the image adapter system
     try {
-      const provider = await getActiveProviderForUser('image', auth.userId)
+      const provider = await getGenerationProvider('image', auth.userId)
       if (!provider) {
         await db.imageGeneration.update({
           where: { id: imageGeneration.id },

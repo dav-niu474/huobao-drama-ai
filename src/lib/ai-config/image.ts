@@ -1,5 +1,5 @@
 import { AsyncTaskError, fetchReferenceImagesAsBase64, userIdContext } from './shared'
-import { getActiveProviderForUser } from './providers'
+import { getGenerationProvider } from './providers'
 import { withAiRetry, withGenerationSubmitRetry, friendlyUpstreamError } from './retry'
 
 export const imageMethods = {
@@ -8,7 +8,7 @@ export const imageMethods = {
     negativePrompt?: string,
     options?: { width?: number; height?: number; size?: string; referenceImages?: string[] }
   ): Promise<string> {
-    const provider = await getActiveProviderForUser('image', userIdContext.getStore())
+    const provider = await getGenerationProvider('image', userIdContext.getStore())
     if (!provider) {
       throw new Error('未配置图片生成供应商。请在设置中配置 API Key。')
     }

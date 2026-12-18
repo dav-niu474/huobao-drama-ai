@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { userIdContext } from './shared'
-import { getActiveProviderForUser } from './providers'
+import { getGenerationProvider } from './providers'
 import { withAiRetry, friendlyUpstreamError } from './retry'
 
 export const ttsMethods = {
@@ -10,23 +10,12 @@ export const ttsMethods = {
     voiceId?: string,
     voiceStyle?: string
   ): Promise<string> {
-    const provider = await getActiveProviderForUser('tts', userIdContext.getStore())
+    const provider = await getGenerationProvider('tts', userIdContext.getStore())
     const persistAudio = async (audioDataUrl: string) => {
       await db.storyboard.update({ where: { id: storyboardId }, data: { ttsAudioUrl: audioDataUrl } })
       return audioDataUrl
     }
-    const fallbackToEdge = async (cause: unknown): Promise<string> => {
-      console.warn('[generateTts] falling back to Edge TTS:', cause instanceof Error ? cause.message : cause)
-      try {
-        const { synthesizeEdgeTts } = await import('@/lib/edge-tts')
-        return await persistAudio(await synthesizeEdgeTts(text, voiceId, voiceStyle))
-      } catch (fallbackError) {
-        const original = cause instanceof Error ? cause.message : String(cause)
-        const fallback = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
-        throw new Error(`语音合成失败（原错误：${original}；Edge TTS 回退错误：${fallback}）`)
-      }
-    }
-    if (!provider) return fallbackToEdge(new Error('未配置语音合成供应商'))
+    if (!provider) throw new Error('未配置语音合成供应商，请前往设置 → Models 选择配音模型。')
 
     if (provider.provider === 'edge-tts') {
       try {
@@ -76,7 +65,7 @@ export const ttsMethods = {
         return audioDataUrl
       } catch (err: any) {
         console.error('[z-ai-sdk] TTS failed:', err.message)
-        return fallbackToEdge(new Error(`Z.ai 语音合成失败: ${err.message}`))
+        throw new Error(`Z.ai 语音合成失败: ${err.message}`)
       }
     }
 

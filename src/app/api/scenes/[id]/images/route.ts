@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { aiClient } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
+import { requireAuth } from '@/lib/auth-helpers'
 import { collectSceneReferences } from '@/lib/reference-collector'
 import { saveMediaFile } from '@/lib/file-storage'
 
@@ -10,6 +11,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
     const { id: sceneId } = await params
 
     const scene = await db.scene.findUnique({
@@ -19,6 +22,7 @@ export async function GET(
     if (!scene) {
       return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
     }
+    generationContext.enterWith({ dramaId: scene.dramaId })
 
     const images = await db.sceneImage.findMany({
       where: { sceneId },
@@ -38,6 +42,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
     const { id: sceneId } = await params
 
     const scene = await db.scene.findUnique({
@@ -89,11 +95,11 @@ export async function POST(
         (url) => url && url.trim() && (url.startsWith('data:') || url.startsWith('http') || url.startsWith('/api/files/'))
       )
 
-      const base64Image = await aiClient.generateImage(scenePrompt, negativePrompt, {
+      const base64Image = await userIdContext.run(auth.userId, () => aiClient.generateImage(scenePrompt, negativePrompt, {
         width: 1344,
         height: 768,
         referenceImages: autoRefs.length > 0 ? autoRefs : undefined,
-      })
+      }))
 
       // Save to file storage instead of base64 data URL
       const saveResult = await saveMediaFile(base64Image, {

@@ -1,5 +1,5 @@
 import { userIdContext } from './shared'
-import { getActiveProviderForUser, getProviderForUserSelection } from './providers'
+import { getGenerationProvider, getProviderForUserSelection } from './providers'
 import { withAiRetry, friendlyUpstreamError } from './retry'
 import { parseJsonFromLlmResponse } from './json'
 
@@ -13,7 +13,9 @@ export const chatMethods = {
       provider?: string
     }
   ) {
-    const provider = await getProviderForUserSelection('llm', { provider: options?.provider, model: options?.model }, userIdContext.getStore())
+    const provider = (options?.provider || options?.model)
+      ? await getProviderForUserSelection('llm', { provider: options?.provider, model: options?.model }, userIdContext.getStore())
+      : await getGenerationProvider('llm', userIdContext.getStore())
     if (!provider) {
       throw new Error('未配置 LLM 供应商。请在设置中配置 API Key。')
     }

@@ -205,6 +205,8 @@ export function EpisodeWorkspaceMainTabContent(workspaceProps: EpisodeWorkspaceM
             )}
             {settingsTab === 'chars' && (
               <CharImagesPanel
+                dramaId={selectedDramaId ?? undefined}
+                episodeId={selectedEpisodeId ?? undefined}
                 characters={characters}
                 aiLoading={aiLoading}
                 generatingCharImg={generatingCharImg}

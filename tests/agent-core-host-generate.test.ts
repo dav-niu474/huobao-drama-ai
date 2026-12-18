@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => ({ db: { drama: { findFirst: mocks.dramaFindFirst }, episode: { findUnique: mocks.episodeFindUnique } } }))
 vi.mock('@/lib/ai-config', () => ({
-  getActiveProviderForUser: mocks.getProvider,
+  getGenerationProvider: mocks.getProvider,
   userIdContext: { run: (_id: string, fn: () => unknown) => fn() },
 }))
 vi.mock('@/lib/adapters/image', () => ({ getImageAdapter: () => mocks.imageAdapter }))

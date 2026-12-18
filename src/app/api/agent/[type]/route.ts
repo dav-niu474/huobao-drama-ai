@@ -16,7 +16,7 @@ import {
 import { DEFAULT_SYSTEM_PROMPTS } from '@/lib/agents/prompts'
 import { executeAgent } from '@/lib/agents/factory'
 import { loadAgentSkill } from '@/lib/agents/skills'
-import { getActiveProviderForUser } from '@/lib/ai-config'
+import { getGenerationProvider } from '@/lib/ai-config'
 import { recordGenerationCost, calcLlmCredits } from '@/lib/cost-tracker'
 
 // ============================================================
@@ -285,7 +285,7 @@ export async function POST(
 
     // Record LLM cost (non-blocking)
     try {
-      const llmProvider = await getActiveProviderForUser('llm', auth.userId)
+      const llmProvider = await getGenerationProvider('llm', auth.userId)
       const providerName = llmProvider?.provider || ''
       const modelName = effectiveModel || llmProvider?.model || ''
       // Estimate token usage from steps (rough: ~2K tokens per step)

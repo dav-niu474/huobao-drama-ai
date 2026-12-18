@@ -5,16 +5,16 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { estimateImageCost, formatMoney } from '@/lib/image-cost'
 
-type Pending = { count: number; label: string; resolve: (ok: boolean) => void }
+type Pending = { count: number; label: string; episodeId?: string; dramaId?: string; resolve: (ok: boolean) => void }
 type CostInfo = { configured: boolean; name?: string; model?: string; imageUnitPrice?: number | null; imagePriceCurrency?: string }
 
 let listener: ((p: Pending) => void) | null = null
 
 /** Ask before generating images. Resolves false on cancel (no request is sent). */
-export function requestImageCostConfirm(count: number, label: string): Promise<boolean> {
+export function requestImageCostConfirm(count: number, label: string, context?: { episodeId?: string; dramaId?: string }): Promise<boolean> {
   if (count <= 0) return Promise.resolve(false)
   if (!listener) return Promise.resolve(true)
-  return new Promise((resolve) => listener!({ count, label, resolve }))
+    return new Promise((resolve) => listener!({ count, label, ...context, resolve }))
 }
 
 export function ImageCostConfirmDialog() {
@@ -29,7 +29,10 @@ export function ImageCostConfirmDialog() {
   useEffect(() => {
     if (!pending) return
     let alive = true
-    fetch('/api/settings/image-cost')
+    const params = new URLSearchParams()
+    if (pending.episodeId) params.set('episodeId', pending.episodeId)
+    if (pending.dramaId) params.set('dramaId', pending.dramaId)
+    fetch(`/api/settings/image-cost${params.toString() ? `?${params}` : ''}`)
       .then((r) => (r.ok ? r.json() : { configured: false }))
       .then((d) => { if (alive) setCost(d) })
       .catch(() => { if (alive) setCost({ configured: false }) })

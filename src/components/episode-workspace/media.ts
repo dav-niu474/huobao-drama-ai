@@ -150,7 +150,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有角色都已有图片' })
         return
       }
-      if (!(await requestImageCostConfirm(charsPending.length, '批量生成角色主图'))) return
+      if (!(await requestImageCostConfirm(charsPending.length, '批量生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: charsPending.length, message: '生成角色图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -209,7 +209,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有场景都已有图片' })
         return
       }
-      if (!(await requestImageCostConfirm(scenesPending.length, '批量生成场景图'))) return
+      if (!(await requestImageCostConfirm(scenesPending.length, '批量生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: scenesPending.length, message: '生成场景图片中...', failed: 0, onCancel: () => controller.abort() })

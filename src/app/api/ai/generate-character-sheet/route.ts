@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { aiClient, userIdContext } from '@/lib/ai-config'
+import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
 
@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
     if (!character) {
       return NextResponse.json({ error: 'Character not found' }, { status: 404 })
     }
+    generationContext.enterWith({ dramaId: character.dramaId })
 
     // Build character description for the prompt
     const appearanceDesc = character.appearance || `${character.name}, ${character.gender}`
