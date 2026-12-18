@@ -29,6 +29,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, Plus, Film, Users, MapPin, ChevronRight, Clock, Pencil, Lock, LockOpen, Settings2, Loader2, Coins, Library, Download, Package, Play, Pause, RefreshCw, ChevronDown, ChevronUp, Clapperboard, BookOpen, Palette, ArrowRight, X, Activity, Upload, History, Send, MoreHorizontal } from 'lucide-react'
@@ -46,7 +48,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { buildStyleLabels, formatDuration, isLocked } from './helpers'
 import { DramaFinalCutCard, type DramaMergeStatus } from './drama-final-cut-card'
 import { EpisodeCard } from './episode-card'
-import { ThreeStageProgress } from './three-stage-progress'
 
 import { type ProjectDetailState } from './use-project-detail'
 
@@ -121,26 +122,17 @@ export function ProjectDetailHeader({ state }: { state: ProjectDetailState }) {
               </div>
 
               {/* Buttons row - wraps on small screens */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {/* Primary actions */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const { navigateToScriptWorkbench } = useAppStore.getState()
-                    navigateToScriptWorkbench(drama.id)
-                  }}
-                  className="h-7 text-xs gap-1"
-                >
-                  <Film className="size-3.5" />
-                  <span className="hidden sm:inline">{tp('scriptWorkshop')}</span>
+              <div className="flex min-w-0 items-center gap-2 flex-wrap">
+                <Button onClick={() => setAddEpOpen(true)} size="sm" className="h-8 amber-glow">
+                  <Plus className="size-4" />
+                  <span className="hidden sm:inline">{tp('addEpisode')}</span>
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleStartBatch}
                   disabled={batchLoading || batchStatus?.status === 'running'}
-                  className="h-7 text-xs gap-1"
+                  className="h-8 text-xs gap-1.5"
                 >
                   {batchStatus?.status === 'running' ? (
                     <Loader2 className="size-3.5 animate-spin" />
@@ -152,66 +144,34 @@ export function ProjectDetailHeader({ state }: { state: ProjectDetailState }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setCollabOpen(!collabOpen)}
-                  className={`h-7 text-xs gap-1 ${collabOpen ? 'border-primary bg-primary/5' : ''}`}
-                >
-                  <Users className="size-3.5" />
-                  <span className="hidden sm:inline">{tp('team')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowDashboard(!showDashboard)}
-                  className={`h-7 text-xs gap-1 ${showDashboard ? 'border-primary bg-primary/5' : ''}`}
-                >
-                  <Activity className="size-3.5" />
-                  <span className="hidden sm:inline">{tp('dashboard')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDetailTab(detailTab === 'history' ? 'episodes' : 'history')}
-                  className={`h-7 text-xs gap-1 ${detailTab === 'history' ? 'border-primary bg-primary/5' : ''}`}
-                >
-                  <History className="size-3.5" />
-                  <span className="hidden sm:inline">{tp('generationHistory')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDetailTab(detailTab === 'publish-records' ? 'episodes' : 'publish-records')}
-                  className={`h-7 text-xs gap-1 ${detailTab === 'publish-records' ? 'border-primary bg-primary/5' : ''}`}
-                >
-                  <Send className="size-3.5" />
-                  <span className="hidden sm:inline">{tp('publishRecords')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
                   onClick={() => setPublishOpen(true)}
-                  className="h-7 text-xs gap-1"
+                  className="h-8 text-xs gap-1.5"
                 >
                   <Upload className="size-3.5" />
                   <span className="hidden sm:inline">{tp('publish')}</span>
                 </Button>
-                <Button onClick={() => setSplitOpen(true)} size="sm" variant="outline" className="h-7 text-xs gap-1">
+                <Button onClick={() => setSplitOpen(true)} size="sm" variant="outline" className="h-8 text-xs gap-1.5">
                   <BookOpen className="size-3.5" />
                   <span className="hidden sm:inline">从小说分集</span>
                 </Button>
-                <Button onClick={() => setAddEpOpen(true)} size="sm" className="h-7 amber-glow">
-                  <Plus className="size-4" />
-                  <span className="hidden sm:inline">{tp('addEpisode')}</span>
-                </Button>
-
                 {/* Secondary actions in dropdown */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                    <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5">
                       <MoreHorizontal className="size-3.5" />
                       <span className="hidden sm:inline">{tp('moreActions')}</span>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">项目协作</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setCollabOpen(!collabOpen)}><Users className="size-4" />{tp('team')}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setShowDashboard(!showDashboard)}><Activity className="size-4" />{tp('dashboard')}</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">记录</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setDetailTab(detailTab === 'history' ? 'episodes' : 'history')}><History className="size-4" />{tp('generationHistory')}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setDetailTab(detailTab === 'publish-records' ? 'episodes' : 'publish-records')}><Send className="size-4" />{tp('publishRecords')}</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">工具</DropdownMenuLabel>
                     <DropdownMenuItem onClick={() => setCostStatsOpen(true)}>
                       <Coins className="size-4" />
                       {tp('costStats')}
