@@ -315,7 +315,7 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         await handleSaveProvider({
                           category: data.category, provider: data.provider, name: data.name,
                           apiKey: data.apiKey || providersData[data.category]?.find((p) => p.provider === data.provider)?.apiKey || '',
-                          baseUrl: data.baseUrl, model: data.model, protocol: data.protocol, models: data.models, isActive: true,
+                          baseUrl: data.baseUrl, model: data.model, protocol: data.protocol, models: data.models, imageUnitPrice: data.imageUnitPrice, imagePriceCurrency: data.imagePriceCurrency, isActive: true,
                         })
                       } else {
                         await handleSaveUserProvider({

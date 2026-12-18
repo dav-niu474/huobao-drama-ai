@@ -192,6 +192,8 @@ export function useSettingsView() {
           model: config.model,
           protocol: config.protocol,
           models: config.models,
+          imageUnitPrice: config.imageUnitPrice,
+          imagePriceCurrency: config.imagePriceCurrency,
           isActive: config.isActive,
         })
         updateProvidersFromResponse(result.providers)
@@ -211,7 +213,7 @@ export function useSettingsView() {
 
   // Handle saving user provider config
   const handleSaveUserProvider = useCallback(
-    async (data: { category: string; provider: string; name?: string; apiKey: string; baseUrl?: string; model?: string; isActive?: boolean; protocol?: string; models?: string }) => {
+    async (data: { category: string; provider: string; name?: string; apiKey: string; baseUrl?: string; model?: string; isActive?: boolean; protocol?: string; models?: string; imageUnitPrice?: number | null; imagePriceCurrency?: string }) => {
       const key = `${data.category}-${data.provider}`
       setSavingUserProvider(key)
       try {

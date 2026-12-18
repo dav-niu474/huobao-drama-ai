@@ -95,6 +95,9 @@ export interface Character {
   voiceId: string | null
   imagePrompt: string | null
   imageUrl: string | null
+  frontImageUrl: string | null
+  sideImageUrl: string | null
+  backImageUrl: string | null
   assetId: string | null
   // Consistency fields
   styleLock: boolean

@@ -96,6 +96,8 @@ export interface ProviderConfig {
   isActive: boolean
   protocol?: string
   models?: string | null
+  imageUnitPrice?: number | null
+  imagePriceCurrency?: string | null
 }
 
 export interface ModelOption {

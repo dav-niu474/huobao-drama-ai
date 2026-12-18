@@ -130,6 +130,9 @@ model Character {
   voiceId     String?
   imagePrompt String?
   imageUrl    String?
+  frontImageUrl String?
+  sideImageUrl  String?
+  backImageUrl  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -299,6 +302,8 @@ model AiProvider {
   updatedAt DateTime @updatedAt
   protocol  String?
   models    String? // JSON array of { id, name, capabilities }
+  imageUnitPrice Float?
+  imagePriceCurrency String?
 
   @@unique([category, provider])
 }
@@ -319,6 +324,8 @@ model UserProvider {
   updatedAt DateTime @updatedAt
   protocol  String?
   models    String? // JSON array of { id, name, capabilities }
+  imageUnitPrice Float?
+  imagePriceCurrency String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

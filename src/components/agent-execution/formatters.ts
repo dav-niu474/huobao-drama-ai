@@ -22,8 +22,32 @@ export function formatTime(ms: number): string {
 }
 
 export function oneLine(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
+  const line = stripMarkdown(text).replace(/\s+/g, ' ').trim()
   return line.length > 160 ? line.slice(0, 160) + '…' : line
+}
+
+/** Remove Markdown decoration from compact execution summaries. */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/gm, ' ')
+    .replace(/^\s*(?:(?:\*|_|-)\s*){3,}$/gm, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(?<!\*)\*([^*]+)\*(?!\*)|(?<!_)_([^_]+)_(?!_)/g, '$1$2')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/\|/g, ' ')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s*[-+*]\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+}
+
+export function isJsonText(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false
+  try { JSON.parse(trimmed); return true } catch { return false }
 }
 
 export function formatDetails(value: unknown): string {

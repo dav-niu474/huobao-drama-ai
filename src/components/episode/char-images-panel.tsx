@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Loader2,
@@ -20,6 +21,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Progress } from '@/components/ui/progress'
 import { BatchProgressControls } from './batch-progress-controls'
 import { panelVariants } from './helpers'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { requestImageCostConfirm } from '@/components/image-cost-confirm'
+import { useToast } from '@/hooks/use-toast'
 import type { CharImagesPanelProps } from './types'
 
 export function CharImagesPanel({
@@ -34,7 +38,30 @@ export function CharImagesPanel({
   handleGenerateAllCharImages,
   handleUpload,
   handleCopy,
+  onRefresh,
 }: CharImagesPanelProps) {
+  const { toast } = useToast()
+  const [preview, setPreview] = useState<{ url: string; label: string } | null>(null)
+  const [viewsGenerating, setViewsGenerating] = useState<string | null>(null)
+
+  const generateViews = async (charId: string, name: string) => {
+    if (!(await requestImageCostConfirm(3, `生成「${name}」三视图（正面 / 侧面 / 背面）`))) return
+    setViewsGenerating(charId)
+    try {
+      const res = await fetch('/api/ai/generate-character-views', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ characterId: charId }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `生成失败 (HTTP ${res.status})`)
+      const failed = (data.results || []).filter((r: { success: boolean }) => !r.success)
+      if (failed.length) toast({ title: `三视图部分失败（${failed.length}/3）`, description: failed.map((r: { error: string }) => r.error).join('；'), variant: 'destructive' })
+      else toast({ title: '三视图已生成' })
+      await onRefresh?.()
+    } catch (err) {
+      toast({ title: '三视图生成失败', description: String(err), variant: 'destructive' })
+    } finally { setViewsGenerating(null) }
+  }
   const charsMissingImage = characters.filter((c) => !c.imageUrl)
   const charsCompleted = characters.filter((c) => c.imageUrl).length
   const progressPercent = characters.length > 0 ? Math.round((charsCompleted / characters.length) * 100) : 0
@@ -105,7 +132,7 @@ export function CharImagesPanel({
               disabled={aiLoading || !!generatingCharImg || !!batchProgress?.onCancel}
             >
               {generatingCharImg || batchProgress?.onCancel ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-              批量生成全部头像
+              批量生成主图
               <Badge variant="secondary" className="text-[9px] px-1 py-0 ml-1">{charsMissingImage.length}</Badge>
             </Button>
           )}
@@ -138,19 +165,34 @@ export function CharImagesPanel({
                 <Card key={char.id} className="border-border/50 py-0 gap-0">
                   <CardContent className="p-3">
                     <div className="flex items-start gap-3">
-                      {/* Image preview */}
-                      <div className="flex-shrink-0">
+                      {/* 主图 + 三视图 */}
+                      <div className="w-36 shrink-0 space-y-1.5">
                         {char.imageUrl ? (
-                          <img
-                            src={char.imageUrl}
-                            alt={char.name}
-                            className="w-20 h-20 rounded-lg object-cover border border-border/50"
-                          />
+                          <button type="button" onClick={() => setPreview({ url: char.imageUrl!, label: `${char.name} · 主图` })} className="block w-full" aria-label={`放大${char.name}主图`}>
+                            <img src={char.imageUrl} alt={`${char.name}主图`} className="aspect-[3/4] w-full rounded-lg border border-border/50 object-cover" />
+                          </button>
                         ) : (
-                          <div className="w-20 h-20 rounded-lg bg-muted flex items-center justify-center">
-                            <UserCircle className="size-10 text-muted-foreground/50" />
+                          <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border bg-muted/40 text-muted-foreground">
+                            <UserCircle className="size-8 opacity-50" />
+                            <span className="text-[10px]">主图未生成</span>
                           </div>
                         )}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {([['正面', char.frontImageUrl], ['侧面', char.sideImageUrl], ['背面', char.backImageUrl]] as const).map(([label, url]) => (
+                            <div key={label} className="min-w-0">
+                              {url ? (
+                                <button type="button" onClick={() => setPreview({ url, label: `${char.name} · ${label}` })} className="block w-full" aria-label={`放大${char.name}${label}`}>
+                                  <img src={url} alt={`${char.name}${label}`} className="aspect-[3/4] w-full rounded-md border border-border/50 object-cover" />
+                                </button>
+                              ) : (
+                                <div className="flex aspect-[3/4] w-full items-center justify-center rounded-md border border-dashed border-border bg-muted/40 text-muted-foreground">
+                                  <ImageIcon className="size-3.5 opacity-50" />
+                                </div>
+                              )}
+                              <p className="mt-0.5 text-center text-[10px] text-muted-foreground">{url ? label : `${label}未生成`}</p>
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
                       {/* Info */}
@@ -197,7 +239,7 @@ export function CharImagesPanel({
                             disabled={isGenerating || aiLoading}
                           >
                             {isGenerating ? <Loader2 className="size-3 animate-spin" /> : <ImageIcon className="size-3" />}
-                            AI生成头像
+                            生成主图
                           </Button>
                           <Button
                             size="sm"
@@ -207,7 +249,17 @@ export function CharImagesPanel({
                             disabled={isGenerating || aiLoading}
                           >
                             {isGenerating ? <Loader2 className="size-3 animate-spin" /> : <Layers className="size-3" />}
-                            AI生成设定图
+                            设定图
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[10px] px-2"
+                            onClick={() => void generateViews(char.id, char.name)}
+                            disabled={viewsGenerating === char.id || aiLoading}
+                          >
+                            {viewsGenerating === char.id ? <Loader2 className="size-3 animate-spin" /> : <Layers className="size-3" />}
+                            {char.frontImageUrl && char.sideImageUrl && char.backImageUrl ? '重新生成三视图' : '生成三视图'}
                           </Button>
                           <Button
                             size="sm"
@@ -243,6 +295,12 @@ export function CharImagesPanel({
           </div>
         </div>
       </ScrollArea>
+      <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null) }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogTitle className="text-sm">{preview?.label}</DialogTitle>
+          {preview && <img src={preview.url} alt={preview.label} className="max-h-[75vh] w-full rounded-lg object-contain" />}
+        </DialogContent>
+      </Dialog>
     </motion.div>
   )
 }

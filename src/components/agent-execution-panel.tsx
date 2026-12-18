@@ -6,7 +6,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { cn } from '@/lib/utils'
 import { buildExecutionRows } from '@/lib/agent-execution-view'
 import { DetailText, ExecutionRow, LogEntryItem } from './agent-execution/log-entry-item'
-import { formatTime } from './agent-execution/formatters'
+import { MarkdownText } from './markdown-text'
+import { formatTime, isJsonText } from './agent-execution/formatters'
 import type { AgentExecutionPanelProps } from './agent-execution/types'
 export type { AgentExecutionPanelProps, AgentLogEntry } from './agent-execution/types'
 export { useAgentExecution } from './agent-execution/use-agent-execution'
@@ -91,7 +92,6 @@ export function AgentExecutionPanel({
         </div>
       </CollapsibleContent>
     </Collapsible>
-    {resultText && !failure && <div className="border-t border-border"><ExecutionRow icon={<FileText />} label="执行结果" summary={resultText} details={() => <DetailText>{resultText}</DetailText>} /></div>}
+    {resultText && !failure && <div className="border-t border-border"><ExecutionRow icon={<FileText />} label="执行结果" summary={resultText} details={() => isJsonText(resultText) ? <DetailText>{resultText}</DetailText> : <MarkdownText>{resultText}</MarkdownText>} /></div>}
   </section>
 }
-

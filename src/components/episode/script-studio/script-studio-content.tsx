@@ -1,6 +1,21 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import { AlertCircle, BookOpenText, Eye, Loader2, PencilLine, Sparkles } from 'lucide-react'
+import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { AlertCircle, BookOpenText, Check, ChevronDown, Eye, Loader2, PencilLine, RefreshCw, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Select,
   SelectContent,
@@ -60,6 +75,8 @@ export function ScriptStudioContent({
   readLines,
   sceneElRefs,
 }: ScriptStudioContentProps) {
+  const [regenerateOpen, setRegenerateOpen] = useState(false)
+
   const renderReadLines = () => {
     sceneElRefs.current = []
     let sceneIdx = -1
@@ -121,17 +138,82 @@ export function ScriptStudioContent({
       <div className="flex shrink-0 items-center justify-between border-b border-neutral-800/70 px-4 py-2">
         <h2 className="text-sm font-semibold text-neutral-100">剧本正文</h2>
         {hasScript && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setMode((m) => (m === 'read' ? 'edit' : 'read'))}
-            className="h-8 gap-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-          >
-            {mode === 'read' ? <PencilLine className="size-3.5" /> : <Eye className="size-3.5" />}
-            {mode === 'read' ? '编辑' : '预览'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setMode((m) => (m === 'read' ? 'edit' : 'read'))}
+              className="h-8 gap-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+            >
+              {mode === 'read' ? <PencilLine className="size-3.5" /> : <Eye className="size-3.5" />}
+              {mode === 'read' ? '编辑' : '预览'}
+            </Button>
+            <div className="flex items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setRegenerateOpen(true)}
+                disabled={generating}
+                className="h-8 gap-1.5 rounded-r-none border-neutral-700 bg-transparent px-2.5 text-xs text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100"
+              >
+                {generating ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                重新生成
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={generating}
+                    aria-label="选择目标时长"
+                    className="h-8 rounded-l-none border-l-0 border-neutral-700 bg-transparent px-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+                  >
+                    <ChevronDown className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="border-neutral-800 bg-neutral-900 text-neutral-200">
+                  <DropdownMenuLabel className="text-xs font-normal text-neutral-500">目标时长</DropdownMenuLabel>
+                  {DURATIONS.map((d) => (
+                    <DropdownMenuItem
+                      key={d.value}
+                      className="gap-2 text-xs focus:bg-neutral-800 focus:text-neutral-100"
+                      onClick={() => setDuration(d.value)}
+                    >
+                      {d.value === duration ? <Check className="size-3 text-lime-300" /> : <span className="size-3" />}
+                      {d.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
         )}
       </div>
+
+      <Dialog open={regenerateOpen} onOpenChange={setRegenerateOpen}>
+        <DialogContent className="border-neutral-800 bg-neutral-950 text-neutral-200 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>确认重新生成剧本？</DialogTitle>
+            <DialogDescription className="text-neutral-400">
+              重新生成将覆盖当前剧本，未保存的修改会丢失。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRegenerateOpen(false)}>取消</Button>
+            <Button
+              variant="destructive"
+              disabled={generating}
+              onClick={() => {
+                setRegenerateOpen(false)
+                void onGenerate({ duration, instruction: '' })
+              }}
+            >
+              {generating && <Loader2 className="size-3.5 animate-spin" />}
+              重新生成
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {episodeLoading ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 pb-3 text-center">

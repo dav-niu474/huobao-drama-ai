@@ -1,6 +1,6 @@
 'use client'
 
-import { AudioLines, Clapperboard, Film, Images, LayoutGrid, Loader2, Sparkles } from 'lucide-react'
+import { AudioLines, Clapperboard, Film, Images, LayoutGrid, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { shotTypeLabel } from './helpers'
@@ -89,12 +89,20 @@ export function StoryboardSeko({
 
           <Button
             size="sm"
+            variant={storyboards.length > 0 ? 'outline' : 'default'}
             onClick={() => void handleGenerateStoryboard()}
             disabled={isStoryboarding}
-            className="bg-lime-300 font-medium text-neutral-950 hover:bg-lime-200"
+            className={cn(
+              'font-medium',
+              storyboards.length > 0
+                ? 'border-neutral-700 bg-transparent text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100'
+                : 'bg-lime-300 text-neutral-950 hover:bg-lime-200'
+            )}
           >
             {isStoryboarding ? (
               <Loader2 className="size-4 animate-spin" />
+            ) : storyboards.length > 0 ? (
+              <RefreshCw className="size-3.5" />
             ) : (
               <Sparkles className="size-4" />
             )}

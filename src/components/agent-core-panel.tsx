@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { CREW } from '@starstage/agent-core/crew'
 import { parseSseChunk, reduceAgentEvents, type AgentEventLine } from '@/lib/agent-event-view'
+import { MarkdownText } from '@/components/markdown-text'
+import { oneLine } from '@/components/agent-execution/formatters'
 
 export interface AgentCorePanelProps { dramaId?: string; episodeId?: string }
 
@@ -62,8 +64,8 @@ export function AgentCorePanel({ dramaId, episodeId }: AgentCorePanelProps) {
     <textarea aria-label="提示词" value={prompt} onChange={event => setPrompt(event.target.value)} rows={3} placeholder="输入要交给 Agent 的任务…" className="w-full resize-y rounded-md border bg-background p-2" />
     <div aria-live="polite" className="max-h-64 space-y-1 overflow-y-auto">
       {view.lines.map((line, index) => <details key={index} className="group rounded border-b px-2 py-1.5 text-xs">
-        <summary className={line.kind === 'error' ? 'cursor-pointer text-destructive' : 'cursor-pointer'}>{line.label}{line.kind === 'error' && /API Key|设置页/.test(friendlyError(line)) ? '：' + friendlyError(line) + ' ' : line.detail ? '：' + line.detail.replace(/\s+/g, ' ').slice(0, 140) : ''}{line.kind === 'error' && /API Key|设置页/.test(friendlyError(line)) && <span>（在左侧导航打开设置）</span>}</summary>
-        {line.detail && <pre className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{line.kind === 'error' ? friendlyError(line) : line.detail}</pre>}
+        <summary className={line.kind === 'error' ? 'cursor-pointer text-destructive' : 'cursor-pointer'}>{line.label}{line.kind === 'error' && /API Key|设置页/.test(friendlyError(line)) ? '：' + friendlyError(line) + ' ' : line.detail ? '：' + oneLine(line.detail).slice(0, 140) : ''}{line.kind === 'error' && /API Key|设置页/.test(friendlyError(line)) && <span>（在左侧导航打开设置）</span>}</summary>
+        {line.detail && (line.detailFormat === 'markdown' ? <div className="mt-2"><MarkdownText>{line.kind === 'error' ? friendlyError(line) : line.detail}</MarkdownText></div> : <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">{line.kind === 'error' ? friendlyError(line) : line.detail}</pre>)}
       </details>)}
     </div>
   </section>

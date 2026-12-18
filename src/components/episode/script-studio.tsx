@@ -71,9 +71,7 @@ export function ScriptStudio({
       <ScriptStudioFooter
         episode={episode}
         onSaveDraft={onSaveDraft}
-        generating={generating}
         saving={saving}
-        onGenerate={onGenerate}
         answer={studio.answer}
         copied={studio.copied}
         handleCopyAnswer={studio.handleCopyAnswer}
@@ -82,9 +80,6 @@ export function ScriptStudio({
         setQuestion={studio.setQuestion}
         chatting={studio.chatting}
         handleAsk={studio.handleAsk}
-        hasScript={studio.hasScript}
-        lastDuration={studio.lastDuration}
-        setLastDuration={studio.setLastDuration}
       />
     </div>
   )

@@ -22,6 +22,15 @@ describe('reduceAgentEvents', () => {
     expect(view.status).toBe('error')
     expect(view.lines[0]).toMatchObject({ kind: 'error', detail: '缺少 API Key' })
   })
+
+  it('保留自然语言 Markdown，同时把 JSON 输出作为代码文本标记', () => {
+    const view = reduceAgentEvents([
+      { type: 'thinking', message: '## 分析' },
+      { type: 'text', text: '| 角色 | 场景 |' },
+      { type: 'text', text: '{\"ok\":true}' },
+    ])
+    expect(view.lines.map(line => line.detailFormat)).toEqual(['markdown', 'markdown', 'code'])
+  })
 })
 
 describe('parseSseChunk', () => {

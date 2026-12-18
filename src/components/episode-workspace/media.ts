@@ -1,3 +1,4 @@
+import { requestImageCostConfirm } from '@/components/image-cost-confirm'
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAppStore, type EpisodeDetail, type Character, type Scene, type Prop, type Storyboard, type LockedConfig, type Episode } from '@/lib/store'
 import { api } from '@/lib/api'
@@ -149,6 +150,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有角色都已有图片' })
         return
       }
+      if (!(await requestImageCostConfirm(charsPending.length, '批量生成角色主图'))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: charsPending.length, message: '生成角色图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -207,6 +209,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有场景都已有图片' })
         return
       }
+      if (!(await requestImageCostConfirm(scenesPending.length, '批量生成场景图'))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: scenesPending.length, message: '生成场景图片中...', failed: 0, onCancel: () => controller.abort() })

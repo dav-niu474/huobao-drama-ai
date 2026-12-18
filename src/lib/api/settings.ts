@@ -17,6 +17,8 @@ export const settings = {
       isActive?: boolean
       protocol?: string
       models?: string | null
+      imageUnitPrice?: number | null
+      imagePriceCurrency?: string | null
     }) =>
       request<{ providers: Record<AiCategory, ProviderConfig[]> }>('/api/settings', {
         method: 'POST',
@@ -69,6 +71,8 @@ export const settings = {
       isActive?: boolean
       protocol?: string
       models?: string | null
+      imageUnitPrice?: number | null
+      imagePriceCurrency?: string | null
     }) =>
       request<{ providers: Record<string, ProviderConfig[]> }>('/api/settings/user-provider', {
         method: 'POST',

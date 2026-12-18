@@ -22,9 +22,6 @@ export function useScriptStudio({ episode, scriptContent }: { episode: EpisodeDe
   const [answer, setAnswer] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  // ── Regenerate ───────────────────────────────────────────
-  const [lastDuration, setLastDuration] = useState('120s')
-
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const sceneElRefs = useRef<Array<HTMLElement | null>>([])
 
@@ -119,8 +116,6 @@ export function useScriptStudio({ episode, scriptContent }: { episode: EpisodeDe
     answer,
     setAnswer,
     copied,
-    lastDuration,
-    setLastDuration,
     bodyRef,
     sceneElRefs,
     hasScript,
