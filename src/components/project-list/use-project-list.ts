@@ -3,12 +3,13 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore, type Drama } from '@/lib/store'
 import { api } from '@/lib/api'
+import { resolveModelSelectionDefaults } from '@/lib/provider-models'
 import { useToast } from '@/hooks/use-toast'
 import { usePermissions } from '@/hooks/use-permissions'
 import { computeCardProgress } from './shared'
 
 export function useProjectList() {
-const { dramas, setDramas, navigateToProject, navigateToSeries, navigateToEpisode, setLoading, loading } = useAppStore()
+const { dramas, setDramas, navigateToProject, navigateToSeries, navigateToEpisode, navigateToSettings, setLoading, loading } = useAppStore()
   const { toast } = useToast()
   const perms = usePermissions()
   const tc = useTranslations('common')
@@ -32,6 +33,30 @@ const { dramas, setDramas, navigateToProject, navigateToSeries, navigateToEpisod
   const [modelVideo, setModelVideo] = useState('')
   const [modelTts, setModelTts] = useState('')
   const [creating, setCreating] = useState(false)
+
+  useEffect(() => {
+    if (!createOpen) return
+    const store = useAppStore.getState()
+    store.hydrateWorkspaceModels()
+    const configured = useAppStore.getState().workspaceModels
+    let active = true
+    Promise.all([api.settings.get(), api.userProvider.get()]).then(([globalData, userData]) => {
+      if (!active) return
+      const records = [...Object.values(globalData.providers).flat(), ...Object.values(userData.providers).flat()]
+      const defaults = resolveModelSelectionDefaults(records, configured)
+      setModelLlm(defaults.llm || '')
+      setModelImage(defaults.image || '')
+      setModelVideo(defaults.video || '')
+      setModelTts(defaults.tts || '')
+    }).catch(() => {
+      if (!active) return
+      setModelLlm(configured.llm)
+      setModelImage(configured.image)
+      setModelVideo(configured.video)
+      setModelTts(configured.tts)
+    })
+    return () => { active = false }
+  }, [createOpen])
 
   // upload dialog
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -179,5 +204,5 @@ const { dramas, setDramas, navigateToProject, navigateToSeries, navigateToEpisod
     }
   }
 
-  return { dramas, navigateToProject, navigateToSeries, navigateToEpisode, loading, tc, tp, tn, createOpen, setCreateOpen, createStep, setCreateStep, newProjectName, setNewProjectName, contentMode, setContentMode, aspectRatio, setAspectRatio, totalEpisodes, setTotalEpisodes, episodeDuration, setEpisodeDuration, newGenre, setNewGenre, newStyle, setNewStyle, targetPlatform, setTargetPlatform, modelLlm, setModelLlm, modelImage, setModelImage, modelVideo, setModelVideo, modelTts, setModelTts, creating, uploadOpen, setUploadOpen, deleteTarget, setDeleteTarget, deleting, searchQuery, setSearchQuery, genreFilter, setGenreFilter, sortBy, setSortBy, genreOptions, visibleDramas, fetchDramas, resetWizard, handleCreate, handleDelete, perms }
+  return { dramas, navigateToProject, navigateToSeries, navigateToEpisode, navigateToSettings, loading, tc, tp, tn, createOpen, setCreateOpen, createStep, setCreateStep, newProjectName, setNewProjectName, contentMode, setContentMode, aspectRatio, setAspectRatio, totalEpisodes, setTotalEpisodes, episodeDuration, setEpisodeDuration, newGenre, setNewGenre, newStyle, setNewStyle, targetPlatform, setTargetPlatform, modelLlm, setModelLlm, modelImage, setModelImage, modelVideo, setModelVideo, modelTts, setModelTts, creating, uploadOpen, setUploadOpen, deleteTarget, setDeleteTarget, deleting, searchQuery, setSearchQuery, genreFilter, setGenreFilter, sortBy, setSortBy, genreOptions, visibleDramas, fetchDramas, resetWizard, handleCreate, handleDelete, perms }
 }

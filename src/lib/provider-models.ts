@@ -2,6 +2,21 @@ import { inferModelType } from './model-type-detection'
 
 export type ProviderModelCapability = 'llm' | 'image' | 'video' | 'tts'
 export interface ProviderModelEntry { id: string; name: string; capabilities: ProviderModelCapability[]; enabled: boolean }
+export type WorkspaceModelSelection = Partial<Record<ProviderModelCapability, string>>
+export const MODEL_CATEGORY_LABELS: Record<ProviderModelCapability, string> = {
+  llm: '语言模型',
+  image: '图片模型',
+  video: '视频模型',
+  tts: '配音模型',
+}
+
+export function resolveWorkspaceModels(
+  defaults: WorkspaceModelSelection,
+  overrides?: WorkspaceModelSelection | null,
+): WorkspaceModelSelection {
+  return { ...defaults, ...overrides }
+}
+export type ModelSelectionDefaults = Partial<Record<ProviderModelCapability, string>>
 
 const CAPABILITIES: ProviderModelCapability[] = ['llm', 'image', 'video', 'tts']
 
@@ -92,6 +107,20 @@ export function enabledModelsForCapability(
     }
   }
   return [...found.values()]
+}
+
+/** Keep project defaults aligned with the same enabled, capability-aware model source used by Settings. */
+export function resolveModelSelectionDefaults(
+  records: Array<{ provider: string; name?: string; category: string; model?: string; models?: string | null; isActive?: boolean; apiKey?: string }>,
+  configured: ModelSelectionDefaults,
+): ModelSelectionDefaults {
+  const resolved: ModelSelectionDefaults = {}
+  for (const capability of CAPABILITIES) {
+    const available = enabledModelsForCapability(records, capability)
+    const selected = configured[capability]
+    if (selected && available.some((model) => model.id === selected)) resolved[capability] = selected
+  }
+  return resolved
 }
 
 export function humanizeDiscoverError(error: unknown): string {

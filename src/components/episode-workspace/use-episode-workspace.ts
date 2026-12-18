@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAppStore, type EpisodeDetail, type Character, type Scene, type Prop, type Storyboard, type LockedConfig, type Episode } from '@/lib/store'
 import { api } from '@/lib/api'
+import { resolveWorkspaceModels } from '@/lib/provider-models'
 import { useToast } from '@/hooks/use-toast'
 import { usePermissions } from '@/hooks/use-permissions'
 import { useAgentExecution } from '@/components/agent-execution-panel'
@@ -179,6 +180,7 @@ export function useEpisodeWorkspace() {
 
   // Workspace model selection - persisted in global store + localStorage
   const { workspaceModels, setWorkspaceModel, initWorkspaceModels, episodeLockedConfig, setEpisodeLockedConfig } = useAppStore()
+  const effectiveWorkspaceModels = resolveWorkspaceModels(workspaceModels, episodeLockedConfig)
 
   // Initialize workspace models from active provider config (only fills empty fields)
   useEffect(() => {
@@ -195,7 +197,7 @@ export function useEpisodeWorkspace() {
   // ── Parse & sync locked config from episode data ───────────
   const isConfigLocked = episodeLockedConfig !== null
 
-  // When episode loads, parse lockedConfig and apply to workspace if locked
+  // When episode loads, keep its locked models scoped to this episode.
   useEffect(() => {
     if (!currentEpisode) return
     const raw = currentEpisode.lockedConfig
@@ -204,13 +206,6 @@ export function useEpisodeWorkspace() {
         const parsed: LockedConfig = JSON.parse(raw)
         if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
           setEpisodeLockedConfig(parsed)
-          // Override workspace models with locked values
-          for (const [k, v] of Object.entries(parsed)) {
-            const key = k as keyof typeof workspaceModels
-            if (v && key in workspaceModels) {
-              setWorkspaceModel(key, v)
-            }
-          }
           return
         }
       } catch { /* ignore parse errors */ }
@@ -315,7 +310,7 @@ export function useEpisodeWorkspace() {
   }, [])
 
   const workspaceContext: import('./workspace-context').WorkspaceContext = {}
-  Object.assign(workspaceContext, { selectedDramaId, selectedEpisodeId, currentEpisode, setCurrentEpisode, currentDrama, setCurrentDrama, navigateToProject, aiLoading, setAiLoading, toast, perms, mainTab, setMainTab, settingsTab, setSettingsTab, filmTab, setFilmTab, scriptGenerating, setScriptGenerating, dramaEpisodes, setDramaEpisodes, switchingEpisode, setSwitchingEpisode, episodeLoading, setEpisodeLoading, splitOpen, setSplitOpen, rawContent, setRawContent, scriptContent, setScriptContent, loadedContentRef, liveContentRef, loadedEpisodeIdRef, pendingNav, setPendingNav, epQuery, setEpQuery, renumbering, setRenumbering, characters, setCharacters, scenes, setScenes, props, setProps, storyboards, setStoryboards, saving, setSaving, generatingCharImg, setGeneratingCharImg, generatingSceneImg, setGeneratingSceneImg, generatingShotImg, setGeneratingShotImg, generatingVideo, setGeneratingVideo, generatingTts, setGeneratingTts, copiedField, setCopiedField, uploadingField, setUploadingField, resultDialog, setResultDialog, agentOpen, setAgentOpen, importingAssets, setImportingAssets, showResultDialog, showBatchResult, pipelineStatus, setPipelineStatus, voices, setVoices, activeTtsProvider, setActiveTtsProvider, voiceSamples, setVoiceSamples, generatingSample, setGeneratingSample, agentExec, batchProgress, setBatchProgress, batchAbortRef, lastBatchFailed, setLastBatchFailed, generatingAllTts, setGeneratingAllTts, composing, setComposing, composingAll, setComposingAll, ffmpegAvailable, setFfmpegAvailable, merging, setMerging, mergeStatus, setMergeStatus, previewMode, setPreviewMode, currentPreviewShot, setCurrentPreviewShot, exporting, setExporting, previewVideoRef, previewAudioRef, gridState, setGridState, workspaceModels, setWorkspaceModel, initWorkspaceModels, episodeLockedConfig, setEpisodeLockedConfig, isConfigLocked, pollAbortRef, fetchMergeStatus, episode: currentEpisode })
+  Object.assign(workspaceContext, { selectedDramaId, selectedEpisodeId, currentEpisode, setCurrentEpisode, currentDrama, setCurrentDrama, navigateToProject, aiLoading, setAiLoading, toast, perms, mainTab, setMainTab, settingsTab, setSettingsTab, filmTab, setFilmTab, scriptGenerating, setScriptGenerating, dramaEpisodes, setDramaEpisodes, switchingEpisode, setSwitchingEpisode, episodeLoading, setEpisodeLoading, splitOpen, setSplitOpen, rawContent, setRawContent, scriptContent, setScriptContent, loadedContentRef, liveContentRef, loadedEpisodeIdRef, pendingNav, setPendingNav, epQuery, setEpQuery, renumbering, setRenumbering, characters, setCharacters, scenes, setScenes, props, setProps, storyboards, setStoryboards, saving, setSaving, generatingCharImg, setGeneratingCharImg, generatingSceneImg, setGeneratingSceneImg, generatingShotImg, setGeneratingShotImg, generatingVideo, setGeneratingVideo, generatingTts, setGeneratingTts, copiedField, setCopiedField, uploadingField, setUploadingField, resultDialog, setResultDialog, agentOpen, setAgentOpen, importingAssets, setImportingAssets, showResultDialog, showBatchResult, pipelineStatus, setPipelineStatus, voices, setVoices, activeTtsProvider, setActiveTtsProvider, voiceSamples, setVoiceSamples, generatingSample, setGeneratingSample, agentExec, batchProgress, setBatchProgress, batchAbortRef, lastBatchFailed, setLastBatchFailed, generatingAllTts, setGeneratingAllTts, composing, setComposing, composingAll, setComposingAll, ffmpegAvailable, setFfmpegAvailable, merging, setMerging, mergeStatus, setMergeStatus, previewMode, setPreviewMode, currentPreviewShot, setCurrentPreviewShot, exporting, setExporting, previewVideoRef, previewAudioRef, gridState, setGridState, workspaceModels: effectiveWorkspaceModels, setWorkspaceModel, initWorkspaceModels, episodeLockedConfig, setEpisodeLockedConfig, isConfigLocked, pollAbortRef, fetchMergeStatus, episode: currentEpisode })
   const corestateHandlers = useCoreStateHandlers(workspaceContext)
   Object.assign(workspaceContext, corestateHandlers)
   const { handleLockConfig, handleUnlockConfig, fetchEpisode } = corestateHandlers
@@ -384,7 +379,7 @@ export function useEpisodeWorkspace() {
     resultDialog, setResultDialog, agentOpen, setAgentOpen, importingAssets, pipelineStatus, voiceSamples,
     generatingSample, agentExec, batchProgress, generatingAllTts, composing, composingAll, ffmpegAvailable,
     merging, previewMode, currentPreviewShot, exporting, previewVideoRef, previewAudioRef, gridState,
-    workspaceModels, isConfigLocked, pipelineCompletedCount, pipelineTotalCount, handleLockConfig,
+    workspaceModels: effectiveWorkspaceModels, isConfigLocked, pipelineCompletedCount, pipelineTotalCount, handleLockConfig,
     handleUnlockConfig, fetchEpisode, handleSaveScript, handleGenerateScript, requestNav,
     handleSaveAndContinue, handleDiscardAndContinue, handleRenumber, handleSwitchEpisode,
     handleNovelSplitDone, handleExtract, handleVoiceAssign, handleAssignVoice, handleGenerateVoiceSample,

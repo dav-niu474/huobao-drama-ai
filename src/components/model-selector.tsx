@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { api, type AiCategory, type ProviderPreset, type ProviderConfig, type ModelOption } from '@/lib/api'
+import { api, type AiCategory, type ProviderConfig, type ModelOption } from '@/lib/api'
+import { enabledModelsForCapability } from '@/lib/provider-models'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -16,10 +17,10 @@ interface ModelSelectorProps {
 }
 
 const CATEGORY_CONFIG: Record<AiCategory, { icon: React.ReactNode; label: string; color: string }> = {
-  llm: { icon: <Sparkles className="size-3.5" />, label: 'LLM', color: 'text-amber-600' },
-  image: { icon: <ImageIcon className="size-3.5" />, label: '图片', color: 'text-emerald-600' },
-  video: { icon: <Film className="size-3.5" />, label: '视频', color: 'text-violet-600' },
-  tts: { icon: <Volume2 className="size-3.5" />, label: 'TTS', color: 'text-sky-600' },
+  llm: { icon: <Sparkles className="size-3.5" />, label: '语言模型', color: 'text-amber-600' },
+  image: { icon: <ImageIcon className="size-3.5" />, label: '图片模型', color: 'text-emerald-600' },
+  video: { icon: <Film className="size-3.5" />, label: '视频模型', color: 'text-violet-600' },
+  tts: { icon: <Volume2 className="size-3.5" />, label: '配音模型', color: 'text-sky-600' },
 }
 
 const TAG_STYLES: Record<string, string> = {
@@ -42,8 +43,7 @@ interface GroupedModels {
 }
 
 export function ModelSelector({ category, value, onChange, disabled }: ModelSelectorProps) {
-  const [presets, setPresets] = useState<ProviderPreset[]>([])
-  const [configuredProviders, setConfiguredProviders] = useState<ProviderConfig[]>([])
+  const [providerRecords, setProviderRecords] = useState<ProviderConfig[]>([])
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
@@ -52,67 +52,25 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
   const catConfig = CATEGORY_CONFIG[category]
 
   useEffect(() => {
-    api.settings.get().then((data) => {
-      setPresets(data.presets[category] || [])
-      // Filter to only show providers that have been configured (have API key or are active)
-      const configured = (data.providers[category] || []).filter(
-        p => p.isActive || (p.apiKey && p.apiKey.trim() !== '' && !p.apiKey.includes('your-key'))
-      )
-      setConfiguredProviders(configured)
-    }).catch(() => {})
+    Promise.all([api.settings.get(), api.userProvider.get()]).then(([globalData, userData]) => {
+      setProviderRecords([
+        ...Object.values(globalData.providers).flat(),
+        ...Object.values(userData.providers).flat(),
+      ])
+    }).catch(() => setProviderRecords([]))
   }, [category])
 
-  // Group models by provider — ONLY show models from configured providers
-  // For preset providers: check if they have API key or are active
-  // For custom providers (not in presets): show their model if the provider is active
   const grouped = useMemo<GroupedModels[]>(() => {
-    const groups: GroupedModels[] = []
-
-    // 1. Add preset providers that are configured
-    for (const preset of presets) {
-      const isConfigured = configuredProviders.some(
-        p => p.provider === preset.provider && (p.isActive || (p.apiKey && p.apiKey.trim() !== ''))
-      )
-      const isNoKeyProvider = preset.provider === 'z-ai-sdk'
-
-      if ((isConfigured || isNoKeyProvider) && preset.availableModels && preset.availableModels.length > 0) {
-        const models = preset.availableModels.map(m => ({
-          ...m,
-          providerName: preset.name,
-        }))
-        groups.push({
-          provider: preset.provider,
-          providerName: preset.name,
-          models,
-        })
-      }
+    const models = enabledModelsForCapability(providerRecords, category)
+    const byProvider = new Map<string, GroupedModels>()
+    for (const model of models) {
+      const key = model.providerName
+      const group = byProvider.get(key) ?? { provider: key, providerName: key, models: [] }
+      group.models.push({ id: model.id, name: model.name, tags: [], providerName: key })
+      byProvider.set(key, group)
     }
-
-    // 2. Add custom providers (not in presets) that are configured
-    // These are user-added providers with their own model lists
-    for (const cp of configuredProviders) {
-      // Skip if this provider is already in presets (handled above)
-      if (presets.some(p => p.provider === cp.provider)) continue
-      // Skip z-ai-sdk (already handled in presets)
-      if (cp.provider === 'z-ai-sdk') continue
-      // Only show if it has a model and is active or has API key
-      if (!cp.model || !(cp.isActive || (cp.apiKey && cp.apiKey.trim() !== ''))) continue
-
-      // Create a single-model entry for this custom provider
-      groups.push({
-        provider: cp.provider,
-        providerName: cp.name || cp.provider,
-        models: [{
-          id: cp.model,
-          name: cp.model,
-          tags: [],
-          providerName: cp.name || cp.provider,
-        }],
-      })
-    }
-
-    return groups
-  }, [presets, configuredProviders])
+    return [...byProvider.values()]
+  }, [providerRecords, category])
 
   // Flat list for name lookup
   const allModels = useMemo(() => {
@@ -281,7 +239,7 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
         >
           {filtered.length === 0 && (
             <p className="text-xs text-muted-foreground p-4 text-center">
-              {search ? `没有匹配 "${search}" 的模型` : activeTag ? `没有带 "${activeTag}" 标签的模型` : '暂无可用模型，请先在设置中配置'}
+              {search ? `没有匹配 "${search}" 的模型` : activeTag ? `没有带 "${activeTag}" 标签的模型` : '暂无可用模型，请先到设置页 Models 配置；当前仍可继续创建'}
             </p>
           )}
           {filtered.map((group) => (
