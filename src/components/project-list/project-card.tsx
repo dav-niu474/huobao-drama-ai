@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -7,6 +8,7 @@ import { Progress } from '@/components/ui/progress'
 import { Film, Users, MapPin, Clock, Trash2, Image as ImageIcon, Video, Clapperboard, Coins } from 'lucide-react'
 import type { Drama } from '@/lib/store'
 import { computeCardProgress, getStyleLabel, relativeTime } from './shared'
+import { projectDetailQueryOptions } from '../project-detail/query'
 
 function FilmStripSprockets() {
   return (
@@ -36,6 +38,24 @@ export function ProjectCard({
   tp: any  // project namespace
 }) {
   const [hovered, setHovered] = useState(false)
+  const queryClient = useQueryClient()
+  const cardRef = useRef<HTMLDivElement>(null)
+  const prefetch = useCallback(() => {
+    void queryClient.prefetchQuery(projectDetailQueryOptions(drama.id))
+  }, [drama.id, queryClient])
+
+  useEffect(() => {
+    const node = cardRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        prefetch()
+        observer.disconnect()
+      }
+    }, { rootMargin: '240px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [prefetch])
 
   const charCount = drama._count?.characters ?? 0
   const sceneCount = drama._count?.scenes ?? 0
@@ -46,8 +66,9 @@ export function ProjectCard({
 
   return (
     <motion.div
+      ref={cardRef}
       whileHover={{ y: -4 }}
-      onHoverStart={() => setHovered(true)}
+      onHoverStart={() => { setHovered(true); prefetch() }}
       onHoverEnd={() => setHovered(false)}
     >
       <Card
