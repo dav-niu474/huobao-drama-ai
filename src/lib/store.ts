@@ -178,7 +178,7 @@ export interface Asset {
   user?: { id: string; name: string } | null
 }
 
-export type AppView = 'projects' | 'project-detail' | 'script-workbench' | 'asset-workbench' | 'episode-workspace' | 'settings' | 'asset-library' | 'marketplace' | 'series'
+export type AppView = 'projects' | 'project-detail' | 'script-workbench' | 'asset-workbench' | 'episode-workspace' | 'settings' | 'asset-library' | 'marketplace' | 'series' | 'actors' | 'crew'
 
 // ============================================================
 // Store interface
@@ -203,6 +203,8 @@ interface AppStore {
   navigateToEpisode: (dramaId: string, episodeId: string) => void
   navigateToSettings: () => void
   navigateToAssetLibrary: () => void
+  navigateToActors: () => void
+  navigateToCrew: () => void
   navigateToScriptWorkbench: (dramaId: string) => void
   navigateToAssetWorkbench: (dramaId: string) => void
   navigateToMarketplace: () => void
@@ -295,6 +297,12 @@ export const useAppStore = create<AppStore>((set) => ({
       selectedEpisodeId: null,
       episodeLockedConfig: null,
     }),
+
+  navigateToActors: () =>
+    set({ view: 'actors', selectedEpisodeId: null, episodeLockedConfig: null }),
+
+  navigateToCrew: () =>
+    set({ view: 'crew', selectedEpisodeId: null, episodeLockedConfig: null }),
 
   navigateToScriptWorkbench: (dramaId: string) =>
     set({

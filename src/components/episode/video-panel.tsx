@@ -69,7 +69,7 @@ export function VideoPanel({
       className="flex flex-col h-full"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-border/50 flex-wrap gap-2">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-border/50 flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <span className="text-xs font-mono text-primary/80">10</span>
           <div>
@@ -79,9 +79,9 @@ export function VideoPanel({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 items-center gap-2 flex-wrap">
           {batchProgress && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-3 animate-spin" />
               <span>{batchProgress.message}</span>
               <Progress value={(batchProgress.current / batchProgress.total) * 100} className="h-1.5 w-20" />
@@ -104,8 +104,8 @@ export function VideoPanel({
       </div>
 
       {/* Content */}
-      <ScrollArea className="flex-1">
-        <div className="p-6 space-y-4">
+      <ScrollArea className="flex-1 min-w-0">
+        <div className="min-w-0 p-4 space-y-3">
           {/* Progress bar */}
           <div className="flex items-center gap-3">
             <Progress value={progressPercent} className="h-2 flex-1" />
@@ -125,7 +125,7 @@ export function VideoPanel({
           </div>
 
           {/* Storyboard list */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             {storyboards.map((sb) => {
               const isGenerating = generatingVideo === sb.id
               const isUploading = uploadingField === `video-${sb.id}`
@@ -137,7 +137,7 @@ export function VideoPanel({
 
               return (
                 <Card key={sb.id} className={`border-border/50 py-0 gap-0 ${hasVideo ? 'ring-1 ring-emerald-500/20' : ''}`}>
-                  <CardContent className="p-4">
+                  <CardContent className="p-3">
                     <div className="flex items-start gap-3">
                       {/* Thumbnail / shot number */}
                       <div className="flex-shrink-0">

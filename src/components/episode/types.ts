@@ -154,31 +154,6 @@ export interface AgentExecState {
 
 // ── Panel props ───────────────────────────────────────────────
 
-export interface ScriptPanelProps {
-  rawContent: string
-  setRawContent: (v: string) => void
-  scriptContent: string
-  setScriptContent: (v: string) => void
-  saving: boolean
-  aiLoading: boolean
-  isRewriting: boolean
-  episode: EpisodeDetail | null
-  // Used by the new raw step (novel import + chapter table + event extraction)
-  episodeId?: string
-  agentExec: AgentExecState
-  activeStep: 'raw' | 'rewrite'
-  handleSaveRaw: () => Promise<void>
-  handleSaveScript: () => Promise<void>
-  handleRewrite: () => Promise<void>
-  handleSkipRewrite: () => Promise<void>
-  // PR-F: Global asset import support
-  hasGlobalAssets?: boolean
-  globalAssetsImported?: boolean
-  importingAssets?: boolean
-  onImportGlobalAssets?: () => Promise<void>
-  onImportFromScriptWorkbench?: () => Promise<void>
-}
-
 export interface ExtractPanelProps {
   characters: Character[]
   scenes: Scene[]

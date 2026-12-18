@@ -71,10 +71,10 @@ export function ShotFramesPanel({
       initial="initial"
       animate="animate"
       exit="exit"
-      className="flex flex-col h-full"
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-border/50 flex-wrap gap-2">
+      <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-background/95 px-4 py-2 backdrop-blur flex-wrap">
         <div className="flex items-center gap-3">
           <span className="text-xs font-mono text-primary/80">09</span>
           <div>
@@ -108,8 +108,8 @@ export function ShotFramesPanel({
       </div>
 
       {/* Content */}
-      <ScrollArea className="flex-1">
-        <div className="p-6 space-y-4">
+      <ScrollArea className="min-h-0 min-w-0 flex-1">
+        <div className="space-y-3 p-3">
           {/* Progress bar */}
           <div className="flex items-center gap-3">
             <Progress value={progressPercent} className="h-2 flex-1" />
@@ -125,7 +125,7 @@ export function ShotFramesPanel({
           </div>
 
           {/* Storyboard list */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             {storyboards.map((sb) => {
               const isGenerating = generatingShotImg === sb.id
               const isFirstFrameUploading = uploadingField === `frame-first-${sb.id}`
@@ -136,7 +136,7 @@ export function ShotFramesPanel({
 
               return (
                 <Card key={sb.id} className={`border-border/50 py-0 gap-0 ${hasFirstFrame ? 'ring-1 ring-emerald-500/20' : ''}`}>
-                  <CardContent className="p-4">
+                  <CardContent className="p-3">
                     <div className="flex items-start gap-3">
                       {/* Shot number */}
                       <div className="flex-shrink-0 w-10 text-center">
@@ -186,7 +186,7 @@ export function ShotFramesPanel({
                         )}
 
                         {/* Frame slots */}
-                        <div className="grid grid-cols-2 gap-3 mb-3">
+                        <div className="grid grid-cols-2 gap-2 mb-2">
                           {/* First frame */}
                           <div>
                             <div className="text-[10px] font-medium text-muted-foreground mb-1 flex items-center gap-1">

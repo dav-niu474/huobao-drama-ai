@@ -28,6 +28,7 @@ import {
   Settings2,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { request } from '@/lib/api/client'
 
 const PLATFORMS = [
   { key: 'bilibili', label: '哔哩哔哩', icon: <Tv className="size-4" />, color: 'text-pink-500' },
@@ -55,8 +56,7 @@ export function PlatformConfig() {
   const fetchConfigs = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/publish/configs')
-      const data = await res.json()
+      const data = await request<{ configs?: PublishConfig[] }>('/api/publish/configs')
       setConfigs(data.configs || [])
     } catch {
       toast({ title: '加载失败', variant: 'destructive' })

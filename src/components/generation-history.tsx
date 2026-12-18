@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAppStore } from '@/lib/store'
+import { request } from '@/lib/api/client'
 
 // ── Types ──
 
@@ -103,8 +104,9 @@ export function GenerationHistory({ dramaId }: { dramaId: string }) {
         limit: '20',
         ...(statusFilter && { status: statusFilter }),
       })
-      const res = await fetch(`/api/dramas/${dramaId}/generations?${params}`)
-      const data = await res.json()
+      const data = await request<{ items?: GenerationItem[]; total?: number }>(
+        `/api/dramas/${dramaId}/generations?${params}`
+      )
       setItems(data.items || [])
       setTotal(data.total || 0)
     } catch (err) {

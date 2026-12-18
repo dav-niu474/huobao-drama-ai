@@ -26,6 +26,15 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@starstage/agent-core": [
+        "./packages/agent-core/src/index.ts"
+      ],
+      "@starstage/agent-core/crew": [
+        "./packages/agent-core/src/agents/crew.ts"
+      ],
+      "@starstage/agent-core/providers": [
+        "./packages/agent-core/src/providers.ts"
       ]
     }
   },

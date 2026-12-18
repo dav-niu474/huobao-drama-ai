@@ -1,17 +1,12 @@
 'use client'
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
-import { motion } from 'framer-motion'
+import { useState } from 'react'
+import { useProjectList } from './project-list/use-project-list'
+import { ProjectListContent } from './project-list/project-list-content'
+import { GENRE_KEYS, GENRE_VALUES, STYLE_ENTRIES, DURATION_OPTIONS, DURATION_KEYS, PLATFORM_ENTRIES } from './project-list/shared'
 import { useTranslations } from 'next-intl'
-import { useAppStore, type Drama } from '@/lib/store'
-import { api } from '@/lib/api'
-import { useToast } from '@/hooks/use-toast'
-import { usePermissions } from '@/hooks/use-permissions'
-import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
-import { Input } from '@/components/ui/input'
 import {
   Dialog,
   DialogContent,
@@ -37,356 +32,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Plus, Film, Users, MapPin, Clock, Trash2, Settings, Upload, Library, Store, Layers, ArrowRight, ArrowLeft, Check, Smartphone, Monitor, Search, Image as ImageIcon, Video, Clapperboard, Coins, X } from 'lucide-react'
+import { Plus, Film, Upload, Layers, ArrowRight, ArrowLeft, Check, Smartphone, Monitor } from 'lucide-react'
 import { UserMenu } from '@/components/user-menu'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ScriptUploadDialog } from '@/components/script-upload-dialog'
 import { ModelSelector } from '@/components/model-selector'
-import type { AiCategory } from '@/lib/api'
-
-// ── helpers ──────────────────────────────────────────────────
-
-const GENRE_KEYS = ['genreUrban', 'genreAncient', 'genreMystery', 'genreScifi', 'genreSweet', 'genreRevenge', 'genreInspirational', 'genreCampus'] as const
-const GENRE_VALUES = ['都市', '古装', '悬疑', '科幻', '甜宠', '复仇', '励志', '校园']
-const STYLE_ENTRIES: [string, string][] = [
-  ['realistic', 'styleRealistic'],
-  ['anime', 'styleAnime'],
-  ['cinematic', 'styleCinematic'],
-  ['comic', 'styleComic'],
-  ['watercolor', 'styleWatercolor'],
-  ['3d', 'style3d'],
-]
-const DURATION_OPTIONS = ['90s', '120s', '180s', '300s'] as const
-const DURATION_KEYS = ['duration90s', 'duration120s', 'duration180s', 'duration300s'] as const
-const PLATFORM_ENTRIES: [string, string][] = [
-  ['douyin', 'platformDouyin'],
-  ['kuaishou', 'platformKuaishou'],
-  ['wechat', 'platformWechat'],
-  ['longvideo', 'platformLongvideo'],
-]
-
-function relativeTime(dateStr: string, t: any): string {
-  const now = Date.now()
-  const then = new Date(dateStr).getTime()
-  const diff = Math.max(0, now - then)
-  const minutes = Math.floor(diff / 60000)
-  if (minutes < 1) return t('justNow')
-  if (minutes < 60) return t('minutesAgo', { count: minutes })
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return t('hoursAgo', { count: hours })
-  const days = Math.floor(hours / 24)
-  if (days < 30) return t('daysAgo', { count: days })
-  const months = Math.floor(days / 30)
-  if (months < 12) return t('monthsAgo', { count: months })
-  return t('yearsAgo', { count: Math.floor(months / 12) })
-}
-
-function getStyleLabel(value: string, t: any): string {
-  const key = STYLE_ENTRIES.find(([v]) => v === value)?.[1]
-  return key ? t(key) : value
-}
-
-// ── film strip sprocket decoration ───────────────────────────
-
-function FilmStripSprockets() {
-  return (
-    <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40 rounded-t-lg">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <div
-          key={i}
-          className="w-2.5 h-3.5 rounded-[2px] bg-border/60"
-        />
-      ))}
-    </div>
-  )
-}
-
-function computeCardProgress(drama: Drama) {
-  const p = drama.progress
-  const epCount = drama._count?.episodes ?? 0
-  if (!p || (epCount === 0 && p.storyboards === 0)) return { overallPercent: 0, scriptPct: 0, footagePct: 0 }
-  const scriptPct = epCount > 0 ? p.scriptedEpisodes / epCount : 0
-  const footagePct = p.storyboards > 0 ? (p.shotsWithImage + p.shotsWithVideo + p.shotsComposed) / (p.storyboards * 3) : 0
-  return { overallPercent: Math.min(100, Math.round(((scriptPct + footagePct) / 2) * 100)), scriptPct: Math.round(scriptPct * 100), footagePct: Math.round(footagePct * 100) }
-}
-
-// ── project card ─────────────────────────────────────────────
-
-function ProjectCard({
-  drama,
-  onClick,
-  onDelete,
-  tc,
-  tp,
-}: {
-  drama: Drama
-  onClick: () => void
-  onDelete: () => void
-  tc: any  // common namespace
-  tp: any  // project namespace
-}) {
-  const [hovered, setHovered] = useState(false)
-
-  const charCount = drama._count?.characters ?? 0
-  const sceneCount = drama._count?.scenes ?? 0
-  const epCount = drama._count?.episodes ?? 0
-  const p = drama.progress
-  const { overallPercent, scriptPct } = computeCardProgress(drama)
-  const hasProgressData = !!p && (epCount > 0 || p.storyboards > 0)
-
-  return (
-    <motion.div
-      whileHover={{ y: -4 }}
-      onHoverStart={() => setHovered(true)}
-      onHoverEnd={() => setHovered(false)}
-    >
-      <Card
-        className="cursor-pointer group relative overflow-hidden border-border/60 hover:border-primary/60 hover:shadow-[0_0_16px_oklch(0.72_0.15_75/0.2)] transition-all duration-300 py-0 gap-0"
-        onClick={onClick}
-      >
-        <FilmStripSprockets />
-        <CardContent className="p-4 pt-3 flex flex-col gap-3">
-          {/* Title */}
-          <h3 className="text-base font-semibold leading-snug line-clamp-2 pr-6">
-            {drama.title}
-          </h3>
-
-          {/* Tags and generation cost */}
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <Badge variant="secondary" className="text-[11px] px-2 py-0">
-              {drama.genre}
-            </Badge>
-            <Badge variant="outline" className="text-[11px] px-2 py-0">
-              {getStyleLabel(drama.style, tp)}
-            </Badge>
-            {p && p.costCredits > 0 && <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-0.5 text-amber-600 border-amber-500/30 bg-amber-500/5 ml-auto"><Coins className="size-2.5" />{p.costCredits}</Badge>}
-          </div>
-
-          {/* Meta */}
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Users className="size-3" />{charCount}
-            </span>
-            <span className="flex items-center gap-1">
-              <MapPin className="size-3" />{sceneCount}
-            </span>
-            <span className="flex items-center gap-1">
-              <Film className="size-3" />{epCount}{tc('episodes')}
-            </span>
-          </div>
-
-          {/* Production progress from episode and shot aggregates */}
-          {hasProgressData && (
-            <div className="space-y-1.5">
-              <Progress value={overallPercent} className="h-1.5" />
-              <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                <span className={scriptPct === 100 ? 'text-emerald-600 font-medium' : ''}>{tp('scriptDone', { done: p?.scriptedEpisodes ?? 0, total: epCount })}</span>
-                {p && p.storyboards > 0 && <span><ImageIcon className="size-2.5 inline" /> {p.shotsWithImage} <Video className="size-2.5 inline ml-1" /> {p.shotsWithVideo} <Clapperboard className="size-2.5 inline ml-1" /> {p.shotsComposed}</span>}
-                <span className="shrink-0">{tp('percentComplete', { percent: overallPercent })}</span>
-              </div>
-              {p && p.episodesWithVideo > 0 && <p className="text-[10px] text-emerald-600/80">{tp('episodesWithVideo', { count: p.episodesWithVideo })}</p>}
-            </div>
-          )}
-
-          {/* Time */}
-          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Clock className="size-3" />
-            <span>{relativeTime(drama.updatedAt, tc)}</span>
-          </div>
-        </CardContent>
-
-        {/* Delete button */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className={`absolute top-2 right-2 size-7 text-muted-foreground hover:text-destructive transition-opacity ${
-            hovered ? 'opacity-100' : 'opacity-0'
-          }`}
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete()
-          }}
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
-      </Card>
-    </motion.div>
-  )
-}
+import { Input } from '@/components/ui/input'
+import type { AiCategory } from '@/lib/ai-config'
 
 // ── main component ───────────────────────────────────────────
 
 export function ProjectListView() {
-const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAssetLibrary, navigateToMarketplace, navigateToSeries, navigateToEpisode, setLoading, loading } = useAppStore()
-  const { toast } = useToast()
-  const perms = usePermissions()
-  const tc = useTranslations('common')
-  const tp = useTranslations('project')
-  const tn = useTranslations('nav')
-
-  // create dialog — 3-step wizard state
-  const [createOpen, setCreateOpen] = useState(false)
-  const [createStep, setCreateStep] = useState(0) // 0=basics, 1=models, 2=style
-  const [newProjectName, setNewProjectName] = useState('')
-  const [contentMode, setContentMode] = useState<'drama' | 'narration' | 'ad'>('drama')
-  const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9'>('9:16')
-  const [totalEpisodes, setTotalEpisodes] = useState(5)
-  const [episodeDuration, setEpisodeDuration] = useState('120s')
-  const [newGenre, setNewGenre] = useState('都市')
-  const [newStyle, setNewStyle] = useState('realistic')
-  const [targetPlatform, setTargetPlatform] = useState('douyin')
-  // model selections
-  const [modelLlm, setModelLlm] = useState('')
-  const [modelImage, setModelImage] = useState('')
-  const [modelVideo, setModelVideo] = useState('')
-  const [modelTts, setModelTts] = useState('')
-  const [creating, setCreating] = useState(false)
-
-  // upload dialog
-  const [uploadOpen, setUploadOpen] = useState(false)
-
-  // delete dialog
-  const [deleteTarget, setDeleteTarget] = useState<Drama | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [genreFilter, setGenreFilter] = useState('all')
-  const [sortBy, setSortBy] = useState<'updatedAt' | 'createdAt' | 'progress' | 'cost'>('updatedAt')
-  const genreOptions = useMemo<string[]>(() => Array.from(new Set(dramas.map((d) => d.genre).filter(Boolean))), [dramas])
-  const visibleDramas = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = dramas.filter((d) => (!q || d.title.toLowerCase().includes(q) || (d.description || '').toLowerCase().includes(q)) && (genreFilter === 'all' || d.genre === genreFilter))
-    return [...list].sort((a, b) => {
-      if (sortBy === 'createdAt') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      if (sortBy === 'progress') return computeCardProgress(b).overallPercent - computeCardProgress(a).overallPercent
-      if (sortBy === 'cost') return (b.progress?.costCredits ?? 0) - (a.progress?.costCredits ?? 0)
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    })
-  }, [dramas, searchQuery, genreFilter, sortBy])
-
-  // fetch dramas
-  const fetchDramas = useCallback(async () => {
-    setLoading(true)
-    try {
-      // Ensure database is initialized before fetching
-      await api.init()
-      const list = await api.dramas.list()
-      setDramas(list)
-    } catch (err) {
-      toast({ title: tp('loadFailed'), description: String(err), variant: 'destructive' })
-    } finally {
-      setLoading(false)
-    }
-  }, [setDramas, setLoading, toast])
-
-  useEffect(() => {
-    fetchDramas()
-  }, [fetchDramas])
-
-  // reset wizard fields to defaults
-  const resetWizard = useCallback(() => {
-    setCreateStep(0)
-    setNewProjectName('')
-    setContentMode('drama')
-    setAspectRatio('9:16')
-    setTotalEpisodes(5)
-    setEpisodeDuration('120s')
-    setNewGenre('都市')
-    setNewStyle('realistic')
-    setTargetPlatform('douyin')
-    setModelLlm('')
-    setModelImage('')
-    setModelVideo('')
-    setModelTts('')
-  }, [])
-
-  // create project
-  const handleCreate = async () => {
-    if (!newProjectName.trim()) return
-    // Check project limit
-    if (!perms.canCreateProject(dramas.length)) {
-      toast({
-        title: tp('projectLimitReached'),
-        description: tp('projectLimitDescription', { max: perms.maxProjects }),
-        variant: 'destructive',
-      })
-      return
-    }
-    setCreating(true)
-    try {
-      const result = await api.dramas.create({
-        title: newProjectName.trim(),
-        genre: newGenre,
-        style: newStyle,
-        totalEpisodes,
-      })
-      const dramaId = result.id
-
-      // Persist project config — models + metadata are stored in defaultLockedConfig as JSON.
-      // Existing consumers only read llm/image/video/tts, so extra keys are forward-compatible.
-      const lockedConfig: Record<string, string> = {}
-      if (modelLlm) lockedConfig.llm = modelLlm
-      if (modelImage) lockedConfig.image = modelImage
-      if (modelVideo) lockedConfig.video = modelVideo
-      if (modelTts) lockedConfig.tts = modelTts
-      const projectMeta: Record<string, unknown> = {
-        ...lockedConfig,
-        contentMode,
-        aspectRatio,
-        episodeDuration,
-        targetPlatform,
-      }
-      try {
-        await api.dramas.update(dramaId, {
-          totalEpisodes,
-          defaultLockedConfig: JSON.stringify(projectMeta),
-        })
-      } catch {
-        // Non-fatal — the drama is already created; the user can configure later.
-      }
-
-      // Auto-create the first episode so the user lands directly in the pipeline.
-      let episodeId: string | undefined
-      try {
-        const ep = await api.episodes.create(dramaId, { title: tp('firstEpisodeTitle') })
-        episodeId = ep.id
-      } catch {
-        // If episode creation fails, fall back to existing project-detail view.
-      }
-
-      toast({ title: tp('createSuccess') })
-      setCreateOpen(false)
-      resetWizard()
-
-      // Always navigate directly to episode workspace (pipeline production)
-      // — skip project detail page entirely
-      if (episodeId) {
-        navigateToEpisode(dramaId, episodeId)
-      } else {
-        // If episode creation failed, go to project detail as fallback
-        navigateToProject(dramaId)
-      }
-    } catch (err) {
-      toast({ title: tp('createFailed'), description: String(err), variant: 'destructive' })
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  // delete project
-  const handleDelete = async () => {
-    if (!deleteTarget) return
-    setDeleting(true)
-    try {
-      await api.dramas.delete(deleteTarget.id)
-      toast({ title: tp('projectDeleted') })
-      setDeleteTarget(null)
-      fetchDramas()
-    } catch (err) {
-      toast({ title: tp('deleteFailed'), description: String(err), variant: 'destructive' })
-    } finally {
-      setDeleting(false)
-    }
-  }
+  const { dramas, navigateToProject, navigateToSeries, navigateToEpisode, loading, tc, tp, tn, createOpen, setCreateOpen, createStep, setCreateStep, newProjectName, setNewProjectName, contentMode, setContentMode, aspectRatio, setAspectRatio, totalEpisodes, setTotalEpisodes, episodeDuration, setEpisodeDuration, newGenre, setNewGenre, newStyle, setNewStyle, targetPlatform, setTargetPlatform, modelLlm, setModelLlm, modelImage, setModelImage, modelVideo, setModelVideo, modelTts, setModelTts, creating, uploadOpen, setUploadOpen, deleteTarget, setDeleteTarget, deleting, searchQuery, setSearchQuery, genreFilter, setGenreFilter, sortBy, setSortBy, genreOptions, visibleDramas, fetchDramas, resetWizard, handleCreate, handleDelete, perms } = useProjectList()
 
   return (
     <div className="flex-1 flex flex-col">
@@ -395,7 +52,7 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Film className="size-6 text-primary" />
-            <h1 className="text-xl sm:text-2xl font-bold">{tn('appName')}</h1>
+            <h1 className="text-xl sm:text-2xl font-bold">项目</h1>
             {dramas.length > 0 && (
               <Badge variant="outline" className="text-xs text-muted-foreground border-border/60">
                 {tp('projectCount', { count: dramas.length })}
@@ -408,17 +65,9 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon" onClick={navigateToAssetLibrary} title={tn('assetLibrary')}>
-              <Library className="size-4" />
-            </Button>
-            <Button variant="outline" size="icon" onClick={navigateToMarketplace} title={tn('marketplace')}>
-              <Store className="size-4" />
-            </Button>
-            <Button variant="outline" size="icon" onClick={navigateToSeries} title={tn('series')}>
+            <Button variant="outline" onClick={navigateToSeries}>
               <Layers className="size-4" />
-            </Button>
-            <Button variant="outline" size="icon" onClick={navigateToSettings} title={tn('settings')}>
-              <Settings className="size-4" />
+              <span className="hidden sm:inline">{tn('series')}</span>
             </Button>
             <LanguageSwitcher />
             <Button
@@ -443,84 +92,7 @@ const { dramas, setDramas, navigateToProject, navigateToSettings, navigateToAsse
         </div>
       </header>
 
-      {/* Content */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
-        {loading && dramas.length === 0 ? (
-          /* Loading skeleton */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Card key={i} className="overflow-hidden py-0 gap-0">
-                <div className="h-4 shimmer" />
-                <CardContent className="p-4 pt-3 space-y-3">
-                  <div className="h-5 w-3/4 shimmer rounded" />
-                  <div className="flex gap-2">
-                    <div className="h-5 w-12 shimmer rounded-full" />
-                    <div className="h-5 w-12 shimmer rounded-full" />
-                  </div>
-                  <div className="h-4 w-1/2 shimmer rounded" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : dramas.length === 0 ? (
-          /* Empty state */
-          <div className="flex items-center justify-center py-24">
-            <Card
-              className="w-full max-w-sm border-dashed border-2 border-border/50 hover:border-primary/40 transition-colors cursor-pointer py-0 gap-0"
-              onClick={() => { resetWizard(); setCreateOpen(true) }}
-            >
-              <CardContent className="p-8 flex flex-col items-center gap-4 text-muted-foreground">
-                <div className="size-14 rounded-full bg-muted flex items-center justify-center">
-                  <Plus className="size-7 text-primary" />
-                </div>
-                <p className="text-sm font-medium">{tp('firstProject')}</p>
-                <p className="text-xs opacity-70">{tp('clickToStart')}</p>
-              </CardContent>
-            </Card>
-          </div>
-        ) : (
-          <>
-          <div className="flex items-center gap-2 flex-wrap mb-5">
-            <div className="relative flex-1 min-w-48 max-w-xs">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={tp('searchPlaceholder')} className="h-8 pl-8 pr-7 text-xs bg-background" />
-              {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Clear search"><X className="size-3.5" /></button>}
-            </div>
-            <Select value={genreFilter} onValueChange={setGenreFilter}><SelectTrigger className="h-8 w-32 text-xs"><SelectValue placeholder={tp('allGenres')} /></SelectTrigger><SelectContent><SelectItem value="all" className="text-xs">{tp('allGenres')}</SelectItem>{genreOptions.map((g) => <SelectItem key={g} value={g} className="text-xs">{g}</SelectItem>)}</SelectContent></Select>
-            <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}><SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder={tp('sortBy')} /></SelectTrigger><SelectContent><SelectItem value="updatedAt">{tp('sortUpdatedAt')}</SelectItem><SelectItem value="createdAt">{tp('sortCreatedAt')}</SelectItem><SelectItem value="progress">{tp('sortProgress')}</SelectItem><SelectItem value="cost">{tp('sortCost')}</SelectItem></SelectContent></Select>
-            {(searchQuery || genreFilter !== 'all') && <span className="text-[11px] text-muted-foreground">{visibleDramas.length} / {dramas.length}</span>}
-          </div>
-          {visibleDramas.length === 0 ? <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground"><Search className="size-8 opacity-30" /><p className="text-sm">{tp('noResults')}</p><Button variant="outline" size="sm" onClick={() => { setSearchQuery(''); setGenreFilter('all') }}>{tp('allGenres')}</Button></div> : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {visibleDramas.map((drama) => (
-              <ProjectCard
-                key={drama.id}
-                drama={drama}
-                onClick={() => navigateToProject(drama.id)}
-                onDelete={() => setDeleteTarget(drama)}
-                tc={tc}
-                tp={tp}
-              />
-            ))}
-
-            {/* Add new card (subtle) */}
-            <Card
-              className="border-dashed border-2 border-border/30 hover:border-primary/40 transition-colors cursor-pointer py-0 gap-0"
-              onClick={() => { resetWizard(); setCreateOpen(true) }}
-            >
-              <CardContent className="p-6 flex flex-col items-center justify-center gap-3 text-muted-foreground min-h-[200px]">
-                <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center">
-                  <Plus className="size-6 text-primary/60" />
-                </div>
-                <div className="text-center">
-                  <p className="text-sm font-medium">{tp('newProjectShort')}</p>
-                  <p className="text-[11px] opacity-60 mt-0.5">{tc('create')}</p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>}
-          </>
-        )}
-      </main>
+      <ProjectListContent dramas={dramas} loading={loading} resetWizard={resetWizard} tp={tp} tc={tc} visibleDramas={visibleDramas} searchQuery={searchQuery} setSearchQuery={setSearchQuery} genreFilter={genreFilter} setGenreFilter={setGenreFilter} sortBy={sortBy} setSortBy={setSortBy} genreOptions={genreOptions} navigateToProject={navigateToProject} setDeleteTarget={setDeleteTarget} setCreateOpen={setCreateOpen} />
 
       {/* ── Create Dialog — 3-step wizard ─────────────────── */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

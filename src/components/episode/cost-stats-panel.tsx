@@ -193,7 +193,7 @@ export function CostStatsPanel({ dramaId, open, onOpenChange }: CostStatsPanelPr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg p-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Coins className="size-5 text-amber-500" />
@@ -222,8 +222,8 @@ export function CostStatsPanel({ dramaId, open, onOpenChange }: CostStatsPanelPr
             </Button>
           </div>
         ) : stats ? (
-          <ScrollArea className="max-h-[70vh]">
-            <div className="space-y-5 px-1 pb-2">
+          <ScrollArea className="max-h-[70vh] min-w-0">
+            <div className="space-y-3 px-1 pb-2">
               {/* Total credits */}
               <div className="text-center py-2">
                 <p className="text-xs text-muted-foreground mb-1">总消耗</p>

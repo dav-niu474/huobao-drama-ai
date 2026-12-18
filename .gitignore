@@ -78,6 +78,7 @@ db/
 
 # Local workspace copies (never commit)
 *-workspace/
+!src/components/episode-workspace/
 worklog.md
 .zscripts/dev.pid
 

@@ -1,3 +1,4 @@
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { z } from 'zod'
 
 export interface AgentTool { name: string; description: string; inputSchema?: Record<string, unknown> }
@@ -10,6 +11,10 @@ export interface RunAgentInput<T = unknown> {
   agent: AgentDefinition<T>; prompt: string; tools?: AgentTool[]
   skillDirectories?: string[]; maxTurns?: number; maxBudgetUsd?: number
   apiKey?: string; baseUrl?: string; model?: string
+  /** MCP servers passed through to the Claude Agent SDK. */
+  mcpServers?: Options['mcpServers']
+  /** Additional SDK tool names, such as mcp__server__tool. */
+  allowedToolNames?: string[]
 }
 export type AgentEvent =
   | { type: 'thinking'; message: string; agentId?: string }
