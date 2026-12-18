@@ -1,15 +1,15 @@
 // ============================================================
 // File Serving Route
 // GET /api/files/dramas/{dramaId}/{category}/{filename}
-// Serves locally-stored media files from the uploads directory.
-// This is the local development alternative to Vercel Blob URLs.
+// GET /api/files/db/{id}{ext}
+// Serves media from the uploads directory or database storage.
 // ============================================================
 
 import { NextRequest, NextResponse } from 'next/server'
 import { readFile, stat } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
-import { getUploadDir } from '@/lib/file-storage'
+import { getUploadDir, readDatabaseMediaFile } from '@/lib/file-storage'
 
 // MIME type mapping for common extensions
 const EXT_TO_MIME: Record<string, string> = {
@@ -36,6 +36,16 @@ export async function GET(
 ) {
   try {
     const { path: pathParts } = await params
+
+    // Handle the DB namespace before any filesystem access. The extension is
+    // cosmetic; the stored MIME type is authoritative (e.g. audio/webm).
+    if (pathParts[0] === 'db') {
+      const file = await readDatabaseMediaFile(`/api/files/${pathParts.join('/')}`)
+      if (!file) {
+        return NextResponse.json({ error: 'File not found' }, { status: 404 })
+      }
+      return mediaResponse(file.data, file.mimeType, file.createdAt)
+    }
 
     // Security: prevent path traversal
     const safePath = pathParts
@@ -68,25 +78,7 @@ export async function GET(
     const ext = path.extname(resolvedPath).toLowerCase()
     const mimeType = EXT_TO_MIME[ext] || 'application/octet-stream'
 
-    // Build response with caching headers
-    const response = new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        'Content-Type': mimeType,
-        'Content-Length': String(buffer.length),
-        'Cache-Control': 'public, max-age=86400, immutable', // Cache for 24h
-        'Last-Modified': fileStat.mtime.toUTCString(),
-      },
-    })
-
-    // SVG files can carry embedded <script> tags that execute when served
-    // inline. Force a download and disable MIME sniffing to mitigate XSS.
-    if (mimeType === 'image/svg+xml') {
-      response.headers.set('Content-Disposition', 'attachment')
-      response.headers.set('X-Content-Type-Options', 'nosniff')
-    }
-
-    return response
+    return mediaResponse(buffer, mimeType, fileStat.mtime)
   } catch (error) {
     console.error('[files] Error serving file:', error)
     return NextResponse.json(
@@ -94,4 +86,24 @@ export async function GET(
       { status: 500 }
     )
   }
+}
+
+function mediaResponse(data: Uint8Array, mimeType: string, modifiedAt: Date): NextResponse {
+  const response = new NextResponse(new Uint8Array(data), {
+    status: 200,
+    headers: {
+      'Content-Type': mimeType,
+      'Content-Length': String(data.length),
+      'Cache-Control': 'public, max-age=86400, immutable',
+      'Last-Modified': modifiedAt.toUTCString(),
+    },
+  })
+
+  // Preserve SVG download protection, including MIME types with parameters.
+  if (mimeType.split(';')[0].trim().toLowerCase() === 'image/svg+xml') {
+    response.headers.set('Content-Disposition', 'attachment')
+    response.headers.set('X-Content-Type-Options', 'nosniff')
+  }
+
+  return response
 }

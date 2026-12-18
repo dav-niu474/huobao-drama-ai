@@ -816,3 +816,18 @@ model PublishConfig {
   @@unique([userId, platform])
   @@index([userId])
 }
+
+// ============ Database-backed Media Storage ============
+model MediaFile {
+  id        String   @id @default(cuid())
+  mimeType  String
+  category  String
+  dramaId   String?
+  filename  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([dramaId, category])
+  @@index([category])
+}

@@ -1,9 +1,8 @@
 // ============================================================
 // File Storage Abstraction
-// Saves media files to local filesystem or Vercel Blob,
+// Saves media files to local filesystem, database, or Vercel Blob,
 // returning URL paths instead of base64 data URLs.
-// This dramatically reduces database size (from MB-scale
-// base64 blobs to short path strings).
+// Database storage supports read-only serverless deployments.
 // ============================================================
 
 import { writeFile, mkdir, unlink, readFile } from 'fs/promises'
@@ -15,7 +14,7 @@ import { randomUUID } from 'crypto'
 // Types
 // ============================================================
 
-export type StorageBackend = 'local' | 'vercel-blob'
+export type StorageBackend = 'local' | 'database' | 'vercel-blob'
 
 export interface SaveOptions {
   /** MIME type, e.g. 'image/png', 'video/mp4', 'audio/mpeg' */
@@ -46,7 +45,6 @@ export interface SaveResult {
 // ============================================================
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), 'data', 'uploads')
-const STORAGE_MODE: StorageBackend = (process.env.STORAGE_MODE as StorageBackend) || 'local'
 
 // Map MIME types to file extensions
 const MIME_TO_EXT: Record<string, string> = {
@@ -152,6 +150,57 @@ async function readFromLocal(urlPath: string): Promise<Buffer | null> {
 }
 
 // ============================================================
+// Database Storage
+// ============================================================
+
+const DATABASE_URL_PREFIX = '/api/files/db/'
+
+function databaseFileId(url: string): string | null {
+  return url.match(/^\/api\/files\/db\/([a-zA-Z0-9_-]+)(?:\.[a-zA-Z0-9]+)?$/)?.[1] ?? null
+}
+
+async function saveToDatabase(buffer: Buffer, options: SaveOptions): Promise<SaveResult> {
+  // Keep Prisma initialization lazy: importing storage during build collection
+  // or using local storage must not initialize the database module.
+  const { db } = await import('@/lib/db')
+  const filename = `${options.filename || `${Date.now()}_${randomUUID().slice(0, 8)}`}${getExtension(options.mimeType)}`
+  const file = await db.mediaFile.create({
+    data: {
+      mimeType: options.mimeType,
+      category: options.category,
+      dramaId: options.dramaId,
+      filename,
+      size: buffer.length,
+      data: new Uint8Array(buffer),
+    },
+    select: { id: true },
+  })
+
+  return {
+    url: `${DATABASE_URL_PREFIX}${file.id}${getExtension(options.mimeType)}`,
+    backend: 'database',
+    filename,
+    size: buffer.length,
+  }
+}
+
+/** Read stored bytes and metadata together for the file-serving route. */
+export async function readDatabaseMediaFile(url: string) {
+  const id = databaseFileId(url)
+  if (!id) return null
+  const { db } = await import('@/lib/db')
+  return db.mediaFile.findUnique({ where: { id } })
+}
+
+async function deleteFromDatabase(url: string): Promise<void> {
+  const id = databaseFileId(url)
+  if (!id) return
+  const { db } = await import('@/lib/db')
+  // Like local deletion, deleting an already missing file is a no-op.
+  await db.mediaFile.deleteMany({ where: { id } })
+}
+
+// ============================================================
 // Vercel Blob Storage
 // ============================================================
 
@@ -174,10 +223,10 @@ async function saveToVercelBlob(buffer: Buffer, options: SaveOptions): Promise<S
       filename: path.basename(blobPath),
       size: buffer.length,
     }
-  } catch (importError) {
-    // @vercel/blob not available, fall back to local storage
-    console.warn('[file-storage] @vercel/blob not available, falling back to local storage')
-    return saveToLocal(buffer, options)
+  } catch {
+    // Missing optional SDK, credentials, and upload failures all use the DB.
+    console.warn('[file-storage] Vercel Blob failed, falling back to database storage')
+    return saveToDatabase(buffer, options)
   }
 }
 
@@ -210,11 +259,22 @@ export async function saveMediaFile(
   // Convert base64 to Buffer if needed
   const buffer = typeof data === 'string' ? Buffer.from(data, 'base64') : data
 
-  if (STORAGE_MODE === 'vercel-blob') {
+  const backend = getStorageBackend()
+  if (backend === 'vercel-blob') {
     return saveToVercelBlob(buffer, options)
   }
+  if (backend === 'database') {
+    return saveToDatabase(buffer, options)
+  }
 
-  return saveToLocal(buffer, options)
+  try {
+    return await saveToLocal(buffer, options)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code
+    if (code !== 'EROFS' && code !== 'ENOENT' && code !== 'EACCES') throw error
+    console.warn(`[file-storage] Local storage failed (${code}), falling back to database storage`)
+    return saveToDatabase(buffer, options)
+  }
 }
 
 /**
@@ -245,7 +305,9 @@ export async function saveDataUrl(
  * Delete a file from storage by its URL.
  */
 export async function deleteMediaFile(url: string): Promise<void> {
-  if (url.startsWith('/api/files/')) {
+  if (url.startsWith(DATABASE_URL_PREFIX)) {
+    await deleteFromDatabase(url)
+  } else if (url.startsWith('/api/files/')) {
     await deleteFromLocal(url)
   } else if (url.startsWith('https://') && url.includes('blob.vercel-storage.com')) {
     await deleteFromVercelBlob(url)
@@ -253,10 +315,14 @@ export async function deleteMediaFile(url: string): Promise<void> {
 }
 
 /**
- * Read a file from local storage by URL path.
+ * Read a local or database file by URL path.
  * Returns null if file doesn't exist.
  */
 export async function readMediaFile(urlPath: string): Promise<Buffer | null> {
+  if (urlPath.startsWith(DATABASE_URL_PREFIX)) {
+    const file = await readDatabaseMediaFile(urlPath)
+    return file ? Buffer.from(file.data) : null
+  }
   if (urlPath.startsWith('/api/files/')) {
     return readFromLocal(urlPath)
   }
@@ -300,7 +366,10 @@ export async function migrateDataUrlToFile(
  * Get the storage backend currently in use.
  */
 export function getStorageBackend(): StorageBackend {
-  return STORAGE_MODE
+  // An explicit Blob mode takes priority, but can only fall back to the DB.
+  if (process.env.STORAGE_MODE === 'vercel-blob') return 'vercel-blob'
+  if (process.env.VERCEL !== undefined || process.env.STORAGE_MODE === 'database') return 'database'
+  return 'local'
 }
 
 /**
