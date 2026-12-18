@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset } from '@/lib/api'
-import { capabilityForModelId, decodeModelSelection, humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
+import { capabilityForModelId, decodeModelSelection, enabledModelsForCapability, encodeModelSelection, humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
 import { PROVIDER_PRESETS, SUPPLIER_PRESETS } from '@/lib/provider-presets'
 import { inferModelType } from '@/lib/model-type-detection'
 import { useToast } from '@/hooks/use-toast'
@@ -234,8 +234,15 @@ export function useSettingsView() {
   )
 
   const selectWorkspaceModel = useCallback(async (category: AiCategory, selection: string) => {
-    setWorkspaceModel(category, selection)
-    const chosen = decodeModelSelection(selection)
+    const allRecords = [...Object.values(userProvidersData).flat(), ...Object.values(providersData).flat()]
+    let normalized = selection
+    const initiallyChosen = decodeModelSelection(selection)
+    if (!initiallyChosen.provider && initiallyChosen.model) {
+      const owner = enabledModelsForCapability(allRecords, category).find((item) => item.id === initiallyChosen.model)
+      if (owner) normalized = encodeModelSelection(owner.provider, owner.id)
+    }
+    setWorkspaceModel(category, normalized)
+    const chosen = decodeModelSelection(normalized)
     if (!chosen.provider || !chosen.model) return
     // A supplier is added once (one category row, e.g. llm) but its models
     // span capabilities. Look the record up across ALL categories, otherwise
@@ -273,11 +280,19 @@ export function useSettingsView() {
     syncedSelections.current = true
     ;(['llm', 'image', 'video', 'tts'] as AiCategory[]).forEach((cat) => {
       const sel = workspaceModels?.[cat]
-      if (!sel || !sel.includes('::')) return
-      const chosen = decodeModelSelection(sel)
+      if (!sel) return
+      const records = [...Object.values(userProvidersData).flat(), ...Object.values(providersData).flat()]
+      let normalized = sel
+      const bare = decodeModelSelection(sel)
+      if (!bare.provider && bare.model) {
+        const owner = enabledModelsForCapability(records, cat).find((item) => item.id === bare.model)
+        if (!owner) return
+        normalized = encodeModelSelection(owner.provider, owner.id)
+      }
+      const chosen = decodeModelSelection(normalized)
       const active = userProvidersData[cat]?.find((r) => r.isActive)
       if (active?.provider === chosen.provider && active?.model === chosen.model) return
-      void selectWorkspaceModel(cat, sel)
+      void selectWorkspaceModel(cat, normalized)
     })
   }, [userProvidersData, providersData, workspaceModels, selectWorkspaceModel])
 

@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore, type Drama } from '@/lib/store'
 import { api } from '@/lib/api'
-import { resolveModelSelectionDefaults } from '@/lib/provider-models'
+import { normalizeModelSelection, resolveModelSelectionDefaults } from '@/lib/provider-models'
 import { useToast } from '@/hooks/use-toast'
 import { usePermissions } from '@/hooks/use-permissions'
 import { computeCardProgress } from './shared'
@@ -140,10 +140,15 @@ const { dramas, setDramas, navigateToProject, navigateToSeries, navigateToEpisod
       // Persist project config — models + metadata are stored in defaultLockedConfig as JSON.
       // Existing consumers only read llm/image/video/tts, so extra keys are forward-compatible.
       const lockedConfig: Record<string, string> = {}
-      if (modelLlm) lockedConfig.llm = modelLlm
-      if (modelImage) lockedConfig.image = modelImage
-      if (modelVideo) lockedConfig.video = modelVideo
-      if (modelTts) lockedConfig.tts = modelTts
+      const [globalData, userData] = await Promise.all([api.settings.get(), api.userProvider.get()])
+      const records = [...Object.values(globalData.providers).flat(), ...Object.values(userData.providers).flat()]
+      const selectedModels = { llm: modelLlm, image: modelImage, video: modelVideo, tts: modelTts }
+      for (const [category, value] of Object.entries(selectedModels)) {
+        if (!value) continue
+        const normalized = normalizeModelSelection(value, records, category as 'llm' | 'image' | 'video' | 'tts')
+        if (!normalized?.includes('::')) throw new Error(`无法确认${category}模型「${value}」所属供应商，请前往设置 → Models 重新选择。`)
+        lockedConfig[category] = normalized
+      }
       const projectMeta: Record<string, unknown> = {
         ...lockedConfig,
         contentMode,

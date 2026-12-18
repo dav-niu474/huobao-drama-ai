@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAppStore, type DramaDetail, type LockedConfig } from '@/lib/store'
 import { api } from '@/lib/api'
+import { normalizeModelSelection } from '@/lib/provider-models'
 import { useToast } from '@/hooks/use-toast'
 import { buildStyleLabels, formatDuration } from './helpers'
 import { type DramaMergeStatus } from './drama-final-cut-card'
@@ -414,8 +415,14 @@ export function useProjectDetail() {
     setSavingLockConfig(true)
     try {
       const clean: LockedConfig = {}
+      const [globalData, userData] = await Promise.all([api.settings.get(), api.userProvider.get()])
+      const records = [...Object.values(globalData.providers).flat(), ...Object.values(userData.providers).flat()]
       for (const [k, v] of Object.entries(defaultLockConfig)) {
-        if (v) (clean as Record<string, string>)[k] = v
+        if (v) {
+          const normalized = normalizeModelSelection(v, records, k as 'llm' | 'image' | 'video' | 'tts')
+          if (!normalized?.includes('::')) throw new Error(`无法确认${k}模型「${v}」所属供应商，请前往设置 → Models 重新选择。`)
+          Object.assign(clean, { [k]: normalized })
+        }
       }
       await api.dramas.update(drama.id, {
         defaultLockedConfig: Object.keys(clean).length > 0 ? JSON.stringify(clean) : 'null',

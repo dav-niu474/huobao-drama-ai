@@ -93,6 +93,8 @@ export function ExtractPanel({
           isRunning={extractorRunning}
           logs={(agentExec.logs['extractor'] as AgentLogEntry[]) || []}
           resultText={agentExec.resultTexts['extractor']}
+          structuredAssets={{ characters, scenes, props }}
+          defaultExpanded
           duration={agentExec.durations['extractor']}
           error={extractorError}
           lastExecutedAt={agentExec.lastExecutedAt['extractor']}

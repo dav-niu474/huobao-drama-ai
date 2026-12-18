@@ -183,6 +183,18 @@ export async function getActiveProviderForUser(category: AiCategory, userId?: st
       if (selected) return selected
       throw selectionError(category, userProvider.provider, userProvider.model)
     }
+    // A provider is configured once per provider/category row, while its
+    // enabled models may serve several categories. Honor a matching model
+    // saved on any row before falling back to the builtin provider.
+    const crossCategory = await db.userProvider.findMany({ where: { userId } }) as any[]
+    const crossOwner = crossCategory.find((r) => r.apiKey && !isPlaceholderKey(r.apiKey) &&
+      (r.model && modelCapability(r.model) === category || parseEnabledModelIds(r.models, category).length > 0))
+    if (crossOwner) {
+      const model = crossOwner.model && modelCapability(crossOwner.model) === category
+        ? crossOwner.model
+        : parseEnabledModelIds(crossOwner.models, category)[0]
+      return userProviderConfig(category, crossOwner, model)
+    }
     // A saved personal provider is a real configuration, even if it is no
     // longer active. Do not disguise a missing Models choice with the builtin.
     const configuredUserProvider = await db.userProvider.findFirst({ where: { userId, category, apiKey: { not: '' } } })
@@ -202,7 +214,9 @@ export async function getActiveProviderForUser(category: AiCategory, userId?: st
  * what Settings -> Models lists for them). Env-var keys count as configured.
  */
 async function resolvePlatformProvider(category: AiCategory, providerSlug: string, model: string | undefined, userId?: string): Promise<ProviderConfig | null> {
-  const global = await db.aiProvider.findUnique({ where: { category_provider: { category, provider: providerSlug } } }) as any
+  const categoryGlobal = await db.aiProvider.findUnique({ where: { category_provider: { category, provider: providerSlug } } }) as any
+  const globals = categoryGlobal ? [categoryGlobal] : await db.aiProvider.findMany({ where: { provider: providerSlug } }) as any[]
+  const global = categoryGlobal || globals.find((row) => row.model === model || parseEnabledModelIds(row.models).includes(model || '')) || globals[0]
   const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === providerSlug)
   const dbKey = global && !isPlaceholderKey(global.apiKey) ? global.apiKey : ''
   const envKey = preset?.envKey ? (process.env[preset.envKey] || process.env[preset.envKey.toLowerCase()] || '') : ''
@@ -246,19 +260,23 @@ export async function getProviderForUserSelection(category: AiCategory, selectio
     // Bare model id (legacy lock): route to the provider that actually has
     // this model enabled instead of cross-sending it to the active provider.
     if (userId) {
-      const own = await db.userProvider.findMany({ where: { userId, category } }) as any[]
+      const own = await db.userProvider.findMany({ where: { userId } }) as any[]
       const owner = own.find((r) => r.apiKey && !isPlaceholderKey(r.apiKey) && (r.model === selection.model || parseEnabledModelIds(r.models).includes(selection.model!)))
-      if (owner) return getProviderForUserSelection(category, { provider: owner.provider, model: selection.model }, userId)
+      if (owner) return userProviderConfig(category, owner, selection.model)
     }
-    const platform = await db.aiProvider.findMany({ where: { category } }) as any[]
+    const platform = await db.aiProvider.findMany({}) as any[]
     const owner = platform.find((r) => r.model === selection.model || parseEnabledModelIds(r.models).includes(selection.model!))
     if (owner) {
       const resolved = await resolvePlatformProvider(category, owner.provider, selection.model, userId)
       if (resolved) return resolved
     }
     // Unknown to every enabled list (agent config / connection test): honor
-    // it on the active provider as before.
+    // it on an external active provider as before. Never route an unknown
+    // model through a builtin provider that does not require a key.
     if (!active) throw selectionError(category, undefined, selection.model)
+    if (active.provider === 'z-ai-sdk' || active.provider === 'edge-tts') {
+      throw new Error(`无法确认模型「${selection.model}」所属供应商，已停止使用内置供应商发送。请前往设置 → Models 重新选择模型。`)
+    }
     return { ...active, model: selection.model }
   }
   if (userId) {
@@ -330,12 +348,25 @@ export async function getGenerationProvider(category: AiCategory, userId?: strin
   return provider
 }
 
-function parseEnabledModelIds(models: string | null | undefined): string[] {
+function modelCapability(id: string): AiCategory {
+  const lower = id.toLowerCase()
+  if (/image|flux|stable-diffusion|dall-e|nano-banana/.test(lower)) return 'image'
+  if (/video|veo|sora|kling|runway|hailuo/.test(lower)) return 'video'
+  if (/tts|speech|voice|audio/.test(lower)) return 'tts'
+  return 'llm'
+}
+
+function parseEnabledModelIds(models: string | null | undefined, category?: AiCategory): string[] {
   if (!models) return []
   try {
     const parsed = JSON.parse(models)
-    return Array.isArray(parsed) ? parsed.filter((m: any) => m?.enabled && typeof m?.id === 'string').map((m: any) => m.id) : []
+    return Array.isArray(parsed) ? parsed.filter((m: any) => m?.enabled && typeof m?.id === 'string' && (!category || m.capabilities?.includes(category) || (!m.capabilities && modelCapability(m.id) === category))).map((m: any) => m.id) : []
   } catch { return [] }
+}
+
+function userProviderConfig(category: AiCategory, row: any, model?: string): ProviderConfig {
+  const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === row.provider)
+  return { category, provider: row.provider, name: row.name || preset?.name || row.provider, apiKey: row.apiKey, baseUrl: row.baseUrl || preset?.defaultBaseUrl || '', model: model || resolveModel(row.provider, row.model || '', preset), isActive: true, protocol: row.protocol || undefined, models: row.models, imageUnitPrice: row.imageUnitPrice, imagePriceCurrency: row.imagePriceCurrency }
 }
 
 /**
