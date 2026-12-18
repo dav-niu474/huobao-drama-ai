@@ -24,7 +24,7 @@
 
 ## 开源项目参考（2026-12-16 补充调研）
 - Toonflow-app 24.5k：无限画布+Agent+可视化工作流、MCP/插件——画布与扩展性标杆。
-- huobao-drama（chatfire-AI）18.4k：本项目上游同源，一句话全自动。
+- 上游 huobao-drama（chatfire-AI）18.4k：本项目上游同源，一句话全自动。
 - Jellyfish 7.7k：结构化分镜、一致性管理、镜头准备（shot prep）概念。
 - ArcReel 7.6k：资产（角色/场景/道具）+剪映草稿导出+费用追踪。
 - ViMax（HKUDS）8.3k MIT：导演/编剧/制片 Agent、Novel2Video RAG 跨章一致性、AutoCameo 照片入剧、逐镜参考图选择与连续性校验。

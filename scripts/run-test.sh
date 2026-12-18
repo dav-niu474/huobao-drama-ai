@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /home/z/my-project/huobao-drama-ai
+cd /home/z/my-project/StarStage-drama-ai
 
 # Start server in background
 npx next dev -p 3099 > /tmp/dev.log 2>&1 &

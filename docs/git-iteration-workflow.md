@@ -1,6 +1,6 @@
 # 🎬 Git 版本迭代管理工作流
 
-> **项目**: AI短剧创作平台 (huobao-drama-ai)  
+> **项目**: AI短剧创作平台 (StarStage-drama-ai)  
 > **制定日期**: 2026-05-20  
 > **适用范围**: 所有开发迭代、Bug修复、紧急热修复  
 > **核心原则**: **禁止直接推送 main 分支，所有变更必须通过分支 → PR → 审核 → 合并流程**
@@ -123,7 +123,7 @@ git push origin feat/v06-file-storage
 #### Step 6-7: Preview 验证
 
 推送后 Vercel 自动创建 Preview 部署，在 PR 页面或 Vercel Dashboard 查看 URL：
-- 格式: `huobao-drama-ai-git-feat-v06-file-storage-<hash>.vercel.app`
+- 格式: `starstage-drama-ai-git-feat-v06-file-storage-<hash>.vercel.app`
 - 在 Preview 环境完整测试功能
 
 #### Step 8: 创建 PR
@@ -243,13 +243,13 @@ git push origin v0.6.1
 │                                              │
 │  Production Branch: main                     │
 │  ┌─────────────────────────────────┐         │
-│  │  huobao-drama-ai.vercel.app     │ ← 生产  │
+│  │  starstage-drama-ai.vercel.app     │ ← 生产  │
 │  │  (PostgreSQL + 全部环境变量)      │         │
 │  └─────────────────────────────────┘         │
 │                                              │
 │  Preview Branches: feat/*, fix/*, hotfix/*   │
 │  ┌─────────────────────────────────┐         │
-│  │  huobao-drama-ai-git-feat-...   │ ← 测试  │
+│  │  starstage-drama-ai-git-feat-...   │ ← 测试  │
 │  │  (PostgreSQL + 全部环境变量)      │         │
 │  └─────────────────────────────────┘         │
 │                                              │
@@ -368,7 +368,7 @@ git push origin :refs/tags/v0.6.0
 curl -X PUT \
   -H "Authorization: token $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github+json" \
-  https://api.github.com/repos/dav-niu474/huobao-drama-ai/branches/main/protection \
+  https://api.github.com/repos/dav-niu474/StarStage-drama-ai/branches/main/protection \
   -d '{
     "required_status_checks": {
       "strict": true,
@@ -395,7 +395,7 @@ curl -X PUT \
 
 ### 5.3 Web 界面配置（备选）
 
-1. 打开 https://github.com/dav-niu474/huobao-drama-ai/settings/branches
+1. 打开 https://github.com/dav-niu474/StarStage-drama-ai/settings/branches
 2. Branch protection rules → Add rule
 3. Branch name pattern: `main`
 4. 勾选:

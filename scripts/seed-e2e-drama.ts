@@ -18,9 +18,9 @@ async function main() {
   // 1. Ensure admin user
   const hashed = await bcrypt.hash('admin123', 12)
   const admin = await db.user.upsert({
-    where: { email: 'admin@huobao.com' },
+    where: { email: 'admin@starstage.ai' },
     update: { role: 'admin' },
-    create: { email: 'admin@huobao.com', name: '管理员', password: hashed, role: 'admin' },
+    create: { email: 'admin@starstage.ai', name: '管理员', password: hashed, role: 'admin' },
   })
 
   // 2. Create drama

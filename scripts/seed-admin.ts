@@ -11,7 +11,7 @@ async function main() {
   const db = new PrismaClient()
 
   try {
-    const adminEmail = process.env.ADMIN_EMAIL || 'admin@huobao.com'
+    const adminEmail = process.env.ADMIN_EMAIL || 'admin@starstage.ai'
     const adminPassword = process.env.ADMIN_PASSWORD || 'admin123'
     const adminName = process.env.ADMIN_NAME || '管理员'
 

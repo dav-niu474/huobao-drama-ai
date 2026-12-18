@@ -112,7 +112,7 @@ export async function callLLMWithTools(
     'Content-Type': 'application/json',
   }
   if (provider.provider === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://huobao-drama-ai.vercel.app'
+    headers['HTTP-Referer'] = 'https://starstage-drama-ai.vercel.app'
     headers['X-Title'] = 'AI Drama Creator'
   }
 

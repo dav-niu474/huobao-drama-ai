@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
             'Content-Type': 'application/json',
           }
           if (testProvider === 'openrouter') {
-            headers['HTTP-Referer'] = 'https://huobao-drama-ai.vercel.app'
+            headers['HTTP-Referer'] = 'https://starstage-drama-ai.vercel.app'
             headers['X-Title'] = 'AI Drama Creator'
           }
 
@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
             Authorization: `Bearer ${apiKey}`,
           }
           if (testProvider === 'openrouter') {
-            headers['HTTP-Referer'] = 'https://huobao-drama-ai.vercel.app'
+            headers['HTTP-Referer'] = 'https://starstage-drama-ai.vercel.app'
             headers['X-Title'] = 'AI Drama Creator'
           }
           const res = await fetch(checkUrl, { method: 'GET', headers, signal: AbortSignal.timeout(10000) }).catch(() => null)

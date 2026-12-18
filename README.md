@@ -1,8 +1,8 @@
-# 🎬 AI短剧创作平台 (Huobao Drama AI)
+# 🎬 星幕剧场 (StarStage Drama AI)
 
 **AI驱动的短剧创作平台** — 从剧本到成片，一站式AI短剧制作工作台。
 
-[![Deploy on Vercel](https://img.shields.io/badge/Deploy-Vercel-black?logo=vercel)](https://huobao-drama-ai.vercel.app)
+[![Deploy on Vercel](https://img.shields.io/badge/Deploy-Vercel-black?logo=vercel)](https://starstage-drama-ai.vercel.app)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
@@ -74,8 +74,8 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/dav-niu474/huobao-drama-ai.git
-cd huobao-drama-ai
+git clone https://github.com/dav-niu474/StarStage-drama-ai.git
+cd StarStage-drama-ai
 
 # 安装依赖
 bun install

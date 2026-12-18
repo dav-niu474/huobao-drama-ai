@@ -543,7 +543,7 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         <Settings className="size-5 text-primary" />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold">huobao-drama-ai</p>
+                        <p className="text-sm font-semibold">StarStage-drama-ai</p>
                         <p className="text-xs text-muted-foreground">AI-powered drama production platform</p>
                       </div>
                     </div>
