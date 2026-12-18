@@ -3,6 +3,13 @@ import { inferModelType } from './model-type-detection'
 export type ProviderModelCapability = 'llm' | 'image' | 'video' | 'tts'
 export interface ProviderModelEntry { id: string; name: string; capabilities: ProviderModelCapability[]; enabled: boolean }
 export type WorkspaceModelSelection = Partial<Record<ProviderModelCapability, string>>
+/** Persist a model choice with its provider so routing cannot drift to another active provider. */
+export function encodeModelSelection(provider: string, model: string): string { return provider + "::" + model }
+export function decodeModelSelection(value?: string): { provider?: string; model?: string } {
+  if (!value) return {}
+  const i = value.indexOf("::")
+  return i >= 0 ? { provider: value.slice(0, i), model: value.slice(i + 2) } : { model: value }
+}
 export const MODEL_CATEGORY_LABELS: Record<ProviderModelCapability, string> = {
   llm: '语言模型',
   image: '图片模型',
@@ -86,8 +93,8 @@ export function mergeDiscoveredModels(
 export function enabledModelsForCapability(
   records: Array<{ provider: string; name?: string; category: string; model?: string; models?: string | null; isActive?: boolean; apiKey?: string }>,
   capability: ProviderModelCapability,
-): Array<{ id: string; name: string; providerName: string }> {
-  const found = new Map<string, { id: string; name: string; providerName: string }>()
+): Array<{ id: string; name: string; providerName: string; provider: string }> {
+  const found = new Map<string, { id: string; name: string; providerName: string; provider: string }>()
   for (const r of records) {
     if (r.models == null || r.models === '') {
       // Legacy record without a model list: its single saved model counts as
@@ -96,13 +103,13 @@ export function enabledModelsForCapability(
       // a default model with no key and must not leak into Models.
       const configured = r.isActive === true || Boolean(r.apiKey?.trim())
       if (configured && r.model && r.category === capability) {
-        found.set(`${r.provider}:${r.model}`, { id: r.model, name: r.model, providerName: r.name || r.provider })
+        found.set(`${r.provider}:${r.model}`, { id: r.model, name: r.model, providerName: r.name || r.provider, provider: r.provider })
       }
       continue
     }
     for (const m of parseStoredModels(r.models)) {
       if (m.enabled && m.capabilities.includes(capability)) {
-        found.set(`${r.provider}:${m.id}`, { id: m.id, name: m.name, providerName: r.name || r.provider })
+        found.set(`${r.provider}:${m.id}`, { id: m.id, name: m.name, providerName: r.name || r.provider, provider: r.provider })
       }
     }
   }
@@ -118,14 +125,20 @@ export function resolveModelSelectionDefaults(
   for (const capability of CAPABILITIES) {
     const available = enabledModelsForCapability(records, capability)
     const selected = configured[capability]
-    if (selected && available.some((model) => model.id === selected)) resolved[capability] = selected
+    if (selected) {
+      const decoded = decodeModelSelection(selected)
+      const match = available.find((model) => model.id === decoded.model && (!decoded.provider || model.provider === decoded.provider))
+      if (match) resolved[capability] = decoded.provider ? encodeModelSelection(match.provider, match.id) : selected
+    }
   }
   return resolved
 }
 
 export function humanizeDiscoverError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  if (/401|403|unauthorized|forbidden|invalid.*key/i.test(message)) return 'API Key 无效或无权限，请检查 Key 后重试'
+  if (/quota|额度|余额|insufficient/i.test(message)) return message.includes('额度不足') ? message : `供应商额度不足：${message.slice(0, 200)}`
+  if (/401|unauthorized|invalid.*key/i.test(message)) return 'API Key 无效或无权限，请检查 Key 后重试'
+  if (/403|forbidden/i.test(message)) return message.includes('HTTP 403') ? message : `供应商拒绝请求 (HTTP 403)：${message.slice(0, 200)}`
   if (/404|not found/i.test(message)) return '地址不对，请检查 Base URL 后重试'
   if (/timeout|timed out|network|fetch failed|econn/i.test(message)) return '连接超时，请检查网络后重试'
   return '获取模型列表失败，请检查 API Key 和 Base URL 后重试'

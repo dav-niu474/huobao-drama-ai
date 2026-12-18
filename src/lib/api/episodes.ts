@@ -45,7 +45,7 @@ export const episodes = {
     // duration: '90s' | '120s' | '180s' | '300s'
     generateScript: (
       id: string,
-      options?: { duration?: string; instruction?: string }
+      options?: { duration?: string; instruction?: string; modelSelection?: string }
     ) =>
       request<{ success: boolean; scriptContent: string; duration: string }>(
         `/api/episodes/${id}/generate-script`,

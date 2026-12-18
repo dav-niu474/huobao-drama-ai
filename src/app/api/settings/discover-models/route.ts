@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
 import { inferModelType } from '@/lib/model-type-detection'
+import { friendlyUpstreamError } from '@/lib/ai-config/retry'
 
 // ============================================================
 // POST /api/settings/discover-models
@@ -53,8 +54,8 @@ export async function POST(request: NextRequest) {
     })
 
     if (!res.ok) {
-      await res.text().catch(() => '')
-      const message = res.status === 401 || res.status === 403 ? 'API Key 无效或无权限，请检查 Key 后重试' : res.status === 404 ? '地址不对，请检查 Base URL 后重试' : '获取模型列表失败，请检查配置后重试'
+      const text = await res.text().catch(() => '')
+      const message = res.status === 404 ? '地址不对，请检查 Base URL 后重试' : friendlyUpstreamError(res.status, text)
       return NextResponse.json(
         { error: message },
         { status: 400 }

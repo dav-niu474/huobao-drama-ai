@@ -12,6 +12,7 @@ import { requireAuth } from '@/lib/auth-helpers'
 import { db } from '@/lib/db'
 import { executeAgent } from '@/lib/agents/factory'
 import { userIdContext } from '@/lib/ai-config'
+import { decodeModelSelection } from '@/lib/provider-models'
 
 interface EpisodeDecision {
   episodeNumber: number
@@ -81,6 +82,7 @@ export async function POST(
       targetDuration = '120s', // '90s' | '120s' | '180s' | '300s'
       genreStyle = '',         // '都市' | '古装' | '悬疑' | etc.
       targetPlatform = '',    // 'douyin' | 'kuaishou' | 'wechat' | 'long'
+      modelSelection,
     } = body as {
       startEpisode?: number
       endEpisode?: number
@@ -89,12 +91,13 @@ export async function POST(
       targetDuration?: string
       genreStyle?: string
       targetPlatform?: string
+      modelSelection?: string
     }
 
     // Validate drama exists
     const drama = await db.drama.findUnique({
       where: { id: dramaId },
-      select: { userId: true, title: true },
+      select: { userId: true, title: true, defaultLockedConfig: true },
     })
     if (!drama) {
       return NextResponse.json({ error: 'Drama 不存在' }, { status: 404 })
@@ -104,6 +107,12 @@ export async function POST(
     }
 
     // Find the Novel linked to this Drama
+    let effectiveModelSelection = modelSelection
+    try {
+      const lock = drama.defaultLockedConfig && drama.defaultLockedConfig !== 'null' ? JSON.parse(drama.defaultLockedConfig) : null
+      if (lock?.llm) effectiveModelSelection = lock.llm
+    } catch {}
+
     const novel = await db.novel.findUnique({
       where: { dramaId },
     })
@@ -310,6 +319,7 @@ ${previousScriptContext}
 输出格式与硬约束以 SKILL.md 为准（三大密度自检 / 黄金单集公式 / 节奏 3-15-45 / 钩子级反转 / 自查清单）。
 ${styleHint}${platformHint}`
 
+      const selected = decodeModelSelection(effectiveModelSelection)
       try {
         // Execute script_generator agent
         const result = await executeAgent(
@@ -318,7 +328,7 @@ ${styleHint}${platformHint}`
           dramaId,
           prompt,
           undefined,
-          { userId: auth.userId }
+          { userId: auth.userId, modelOverride: selected.model, providerOverride: selected.provider }
         )
 
         // Parse the <scriptItem> XML wrapper from the LLM output

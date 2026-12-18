@@ -1,5 +1,5 @@
 import { getOpenAIToolsForAgent } from '../tools/index'
-import { friendlyUpstreamError, getActiveProviderForUser, withAiRetry } from '@/lib/ai-config'
+import { friendlyUpstreamError, getActiveProviderForUser, getProviderForUserSelection, withAiRetry } from '@/lib/ai-config'
 import type { AgentProgressCallback, ChatMessage, ToolCallMessage } from './types'
 
 // ============================================================
@@ -20,6 +20,7 @@ export async function callLLMWithTools(
   tools: ReturnType<typeof getOpenAIToolsForAgent>,
   options: {
     model?: string
+    provider?: string
     temperature?: number
     maxTokens?: number
     userId?: string
@@ -34,7 +35,7 @@ export async function callLLMWithTools(
   }
   finishReason: string
 }> {
-  const provider = await getActiveProviderForUser('llm', options.userId)
+  const provider = await getProviderForUserSelection('llm', { provider: options.provider, model: options.model }, options.userId)
   if (!provider) {
     throw new Error('未配置 LLM 供应商。请在设置中配置 API Key。')
   }
@@ -46,7 +47,7 @@ export async function callLLMWithTools(
       const { default: ZAI } = await import('z-ai-web-dev-sdk')
       const zai = await ZAI.create()
       const body: Record<string, unknown> = {
-        model: options.model || provider.model,
+        model: provider.model,
         messages: messages.map((m) => ({
           role: m.role,
           content: m.content,
@@ -84,7 +85,7 @@ export async function callLLMWithTools(
   }
 
   const body: Record<string, unknown> = {
-    model: options.model || provider.model,
+    model: provider.model,
     messages: messages.map((m) => ({
       role: m.role,
       content: m.content,
@@ -213,7 +214,7 @@ export async function callLLMWithTools(
 
       const friendlyError = friendlyUpstreamError(res.status, text)
 
-      console.error(`[callLLMWithTools] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: options.model || provider.model })
+      console.error(`[callLLMWithTools] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: provider.model })
       throw new Error(friendlyError)
     }
 

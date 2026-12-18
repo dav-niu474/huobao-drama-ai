@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
 
     console.log(`[UserProvider POST] Saving: user=${auth.userId}, category=${category}, provider=${provider}, hasApiKey=${Boolean(apiKey)}, isActive=${isActive}`)
 
-    await (db.userProvider as any).upsert({
+    const upsertArgs = {
       where: {
         userId_category_provider: {
           userId: auth.userId,
@@ -208,7 +208,15 @@ export async function POST(request: NextRequest) {
         protocol: protocol !== undefined ? String(protocol) : undefined,
         models: models !== undefined ? (typeof models === 'string' ? models : JSON.stringify(models)) : undefined,
       },
-    })
+    }
+    try {
+      await (db.userProvider as any).upsert(upsertArgs)
+    } catch (error) {
+      // Retry against a stale local Prisma client that lacks optional columns.
+      if (!/Unknown argument/.test(String(error))) throw error
+      const strip = (value: Record<string, unknown>) => { const copy = { ...value }; delete copy.protocol; delete copy.models; return copy }
+      await (db.userProvider as any).upsert({ ...upsertArgs, create: strip(upsertArgs.create as any), update: strip(upsertArgs.update as any) })
+    }
 
     // Verify the save worked
     const saved = await db.userProvider.findUnique({

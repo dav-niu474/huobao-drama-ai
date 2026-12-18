@@ -1,5 +1,5 @@
 import { userIdContext } from './shared'
-import { getActiveProviderForUser } from './providers'
+import { getActiveProviderForUser, getProviderForUserSelection } from './providers'
 import { withAiRetry, friendlyUpstreamError } from './retry'
 import { parseJsonFromLlmResponse } from './json'
 
@@ -10,9 +10,10 @@ export const chatMethods = {
       temperature?: number
       max_tokens?: number
       model?: string
+      provider?: string
     }
   ) {
-    const provider = await getActiveProviderForUser('llm', userIdContext.getStore())
+    const provider = await getProviderForUserSelection('llm', { provider: options?.provider, model: options?.model }, userIdContext.getStore())
     if (!provider) {
       throw new Error('未配置 LLM 供应商。请在设置中配置 API Key。')
     }
@@ -25,7 +26,7 @@ export const chatMethods = {
         const completion = await withAiRetry(
           () =>
             zai.chat.completions.create({
-              model: options?.model || provider.model,
+              model: provider.model,
               messages,
               temperature: options?.temperature ?? 0.7,
               max_tokens: options?.max_tokens ?? 4096,
@@ -45,7 +46,7 @@ export const chatMethods = {
     }
 
     const body = {
-      model: options?.model || provider.model,
+      model: provider.model,
       messages,
       temperature: options?.temperature ?? 0.7,
       max_tokens: options?.max_tokens ?? 4096,
@@ -77,7 +78,7 @@ export const chatMethods = {
 
         const friendlyError = friendlyUpstreamError(res.status, text)
 
-        console.error(`[aiClient.chatCompletion] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: options?.model || provider.model })
+        console.error(`[aiClient.chatCompletion] ${friendlyError}`, { status: res.status, url: provider.baseUrl, model: provider.model })
         throw new Error(friendlyError)
       }
 
@@ -88,7 +89,7 @@ export const chatMethods = {
   async chat(
     prompt: string,
     systemPrompt?: string,
-    options?: { temperature?: number; max_tokens?: number; model?: string }
+    options?: { temperature?: number; max_tokens?: number; model?: string; provider?: string }
   ): Promise<string> {
     const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
     if (systemPrompt) {
@@ -102,7 +103,7 @@ export const chatMethods = {
 
   async chatJson<T = unknown>(
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-    options?: { temperature?: number; max_tokens?: number; model?: string }
+    options?: { temperature?: number; max_tokens?: number; model?: string; provider?: string }
   ): Promise<T> {
     const hasJsonInstruction = messages.some(
       (m) =>

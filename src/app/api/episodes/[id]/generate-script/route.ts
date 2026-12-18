@@ -31,6 +31,7 @@ export async function POST(
     ? body.duration
     : '120s'
   const instruction: string = (body?.instruction ?? '').toString().slice(0, 2000)
+  let modelSelection: string | undefined = typeof body?.modelSelection === 'string' ? body.modelSelection : undefined
 
   const episode = await db.episode.findUnique({
     where: { id },
@@ -43,6 +44,7 @@ export async function POST(
           genre: true,
           style: true,
           styleTemplate: true,
+          defaultLockedConfig: true,
         },
       },
     },
@@ -50,6 +52,19 @@ export async function POST(
 
   if (!episode) {
     return NextResponse.json({ error: '剧集不存在' }, { status: 404 })
+  }
+  // Server-side precedence: episode lock > project default lock > user's Models selection.
+  // This keeps project configuration authoritative even when an older client sends a
+  // stale browser-local model choice.
+  try {
+    const episodeLock = episode.lockedConfig && episode.lockedConfig !== 'null' ? JSON.parse(episode.lockedConfig) : null
+    const dramaLock = (episode as any).drama?.defaultLockedConfig && (episode as any).drama.defaultLockedConfig !== 'null'
+      ? JSON.parse((episode as any).drama.defaultLockedConfig)
+      : null
+    const locked = episodeLock?.llm || dramaLock?.llm
+    if (locked) modelSelection = locked
+  } catch {
+    // Ignore malformed historical lock JSON and use the request selection.
   }
   if (
     episode.drama.userId &&
@@ -64,6 +79,7 @@ export async function POST(
       const result = await generateEpisodeScript(id, {
         duration,
         instruction,
+        modelSelection,
         userId: auth.userId,
       })
       return NextResponse.json({ success: true, scriptContent: result.scriptContent, duration })

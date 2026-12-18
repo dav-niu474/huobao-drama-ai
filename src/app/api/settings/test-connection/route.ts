@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
+import { friendlyUpstreamError } from '@/lib/ai-config/retry'
 
 // ============================================================
 // POST /api/settings/test-connection
@@ -111,11 +112,12 @@ export async function POST(request: NextRequest) {
         })
       }
 
-      // If 401/403, the API key is wrong — no point trying other models
+      // 401 = key problem; 403 may be quota/model permission — surface the
+      // upstream detail instead of mislabeling it as an auth failure.
       if (res.status === 401 || res.status === 403) {
         const text = await res.text().catch(() => 'Unknown')
         return NextResponse.json(
-          { error: `API Key 认证失败 (${res.status})：请检查密钥是否正确` },
+          { error: friendlyUpstreamError(res.status, text) },
           { status: 400 }
         )
       }
@@ -127,7 +129,7 @@ export async function POST(request: NextRequest) {
       // If 429 (rate limit), stop trying
       if (res.status === 429) {
         return NextResponse.json(
-          { error: `请求频率超限 (429)：请稍后重试` },
+          { error: friendlyUpstreamError(429, lastError) },
           { status: 400 }
         )
       }

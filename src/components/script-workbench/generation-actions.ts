@@ -1,4 +1,5 @@
 import { api } from '@/lib/api'
+import { useAppStore } from '@/lib/store'
 import type { ParsedContent } from '@/components/script-workbench/types'
 import type { TabKey } from '@/components/script-workbench/pipeline'
 import type { WorkbenchRef, WorkbenchSetter, WorkbenchToast } from '@/components/script-workbench/action-types'
@@ -108,6 +109,7 @@ export function createGenerationActions({
             targetDuration,
             genreStyle,
             targetPlatform,
+            modelSelection: useAppStore.getState().workspaceModels.llm || undefined,
           })
           if (result.episodes && result.episodes.some((e) => e.scriptStatus === 'completed')) {
             totalGenerated++
