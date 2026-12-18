@@ -33,21 +33,71 @@ export async function GET(
     }
 
     const { id } = await params;
-    const access = await checkDramaAccess(id, session);
-    if (access.notFound) return NextResponse.json({ error: 'Drama not found' }, { status: 404 });
-    if (access.forbidden) return NextResponse.json({ error: access.error }, { status: 403 });
-
     const drama = await db.drama.findUnique({
       where: { id },
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        genre: true,
+        style: true,
+        coverImage: true,
+        totalEpisodes: true,
+        status: true,
+        userId: true,
+        defaultLockedConfig: true,
+        styleTemplate: true,
+        novelSource: true,
+        novelParsed: true,
+        artStyle: true,
+        assetStatus: true,
+        finalVideoUrl: true,
+        finalVideoDuration: true,
+        dramaMergedAt: true,
+        createdAt: true,
+        updatedAt: true,
         episodes: {
           orderBy: { episodeNumber: 'asc' },
-          include: { _count: { select: { storyboards: true } } },
+          select: {
+            id: true, dramaId: true, episodeNumber: true, title: true,
+            scriptStatus: true, extractStatus: true, storyboardStatus: true,
+            status: true, lockedConfig: true, sourceChapterIds: true,
+            globalAssetsImported: true, videoUrl: true, duration: true,
+            createdAt: true, updatedAt: true,
+            _count: { select: { storyboards: true } },
+          },
         },
-        characters: { orderBy: { createdAt: 'asc' } },
-        scenes: { orderBy: { createdAt: 'asc' } },
-        props: { orderBy: { createdAt: 'asc' } },
-        novel: true,
+        characters: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true, dramaId: true, name: true, role: true, gender: true,
+            age: true, appearance: true, personality: true, voiceStyle: true,
+            voiceId: true, imagePrompt: true, imageUrl: true, assetId: true,
+            styleLock: true, lockedReferenceImage: true, visualFingerprint: true,
+            episodeIds: true, createdAt: true, updatedAt: true,
+          },
+        },
+        scenes: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true, dramaId: true, location: true, timeOfDay: true,
+            description: true, prompt: true, imageUrl: true, assetId: true,
+            styleLock: true, lockedReferenceImage: true, episodeIds: true,
+            createdAt: true, updatedAt: true,
+          },
+        },
+        props: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true, dramaId: true, name: true, category: true,
+            description: true, imagePrompt: true, imageUrl: true, assetId: true,
+            createdAt: true, updatedAt: true,
+          },
+        },
+        novel: {
+          select: { id: true, title: true, parseStatus: true, fileSize: true, fileName: true, createdAt: true, updatedAt: true },
+        },
+        _count: { select: { episodes: true, characters: true, scenes: true } },
       },
     });
 
@@ -55,7 +105,25 @@ export async function GET(
       return NextResponse.json({ error: 'Drama not found' }, { status: 404 });
     }
 
-    return NextResponse.json(drama);
+    const userId = (session.user as any).id;
+    const role = (session.user as any).role;
+    if (role !== 'admin' && drama.userId && drama.userId !== userId) {
+      return NextResponse.json({ error: '无权访问此项目' }, { status: 403 });
+    }
+
+    // The project page only checks whether each script exists; full script bodies
+    // are fetched from the episode endpoint when the user opens an episode.
+    const { userId: _ownerId, ...visibleDrama } = drama;
+    const response = {
+      ...visibleDrama,
+      episodes: visibleDrama.episodes.map((episode) => ({
+        ...episode,
+        scriptContent: episode.scriptStatus === 'completed' ? ' ' : null,
+        rawContent: null,
+      })),
+    };
+
+    return NextResponse.json(response);
   } catch (error) {
     console.error('Failed to get drama:', error);
     return NextResponse.json({ error: 'Failed to get drama' }, { status: 500 });

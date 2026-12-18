@@ -133,12 +133,9 @@ export const db =
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   })
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
-
-// Test database connection on startup (non-blocking)
-db.$connect()
-  .then(() => console.log('[db] Database connection established successfully'))
-  .catch((err) => console.error('[db] FAILED to connect to database:', err.message || err))
+// Keep one client per runtime, including warm serverless production instances.
+// Connection establishment stays lazy and is handled by the first query.
+globalForPrisma.prisma = db
 
 // Export provider info for health checks
 export function getDbProvider(): string {

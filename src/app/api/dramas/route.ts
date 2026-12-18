@@ -4,7 +4,7 @@ import { authOptions, canCreateProject } from '@/lib/auth';
 import { db } from '@/lib/db';
 
 // GET /api/dramas - List dramas (filtered by user, or all for admin)
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user) {
@@ -17,19 +17,43 @@ export async function GET() {
     // Admin can see all projects; others see only their own
     const where = role === 'admin' ? {} : { userId };
 
-    const dramas = await db.drama.findMany({
+    const searchParams = request.nextUrl.searchParams;
+    const pageParam = searchParams.get('page');
+    const pageSizeParam = searchParams.get('pageSize') ?? searchParams.get('limit');
+    const paginationRequested = pageParam !== null || pageSizeParam !== null;
+    const page = Math.max(1, Number.parseInt(pageParam || '1', 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(pageSizeParam || '20', 10) || 20));
+
+    const [dramas, total] = await Promise.all([
+      db.drama.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
-      include: {
-        _count: {
-          select: {
-            episodes: true,
-            characters: true,
-            scenes: true,
-          },
-        },
+      ...(paginationRequested ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        genre: true,
+        style: true,
+        coverImage: true,
+        totalEpisodes: true,
+        status: true,
+        defaultLockedConfig: true,
+        styleTemplate: true,
+        novelSource: true,
+        novelParsed: true,
+        artStyle: true,
+        assetStatus: true,
+        finalVideoUrl: true,
+        finalVideoDuration: true,
+        dramaMergedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: { select: { episodes: true, characters: true, scenes: true } },
       },
-    });
+    }),
+      paginationRequested ? db.drama.count({ where }) : Promise.resolve(0),
+    ]);
 
     const dramaIds = dramas.map((d) => d.id);
     const [episodes, storyboards, costs] = dramaIds.length
@@ -59,7 +83,9 @@ export async function GET() {
       progress: progressByDrama.get(d.id) ?? { scriptedEpisodes: 0, episodesWithVideo: 0, totalDuration: 0, storyboards: 0, shotsWithImage: 0, shotsWithVideo: 0, shotsComposed: 0, costCredits: 0 },
     }));
 
-    return NextResponse.json({ dramas: result });
+    return NextResponse.json(paginationRequested
+      ? { dramas: result, page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
+      : { dramas: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const stack = error instanceof Error ? error.stack : '';

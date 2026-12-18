@@ -2,11 +2,13 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAppStore, type DramaDetail, type LockedConfig } from '@/lib/store'
 import { api } from '@/lib/api'
 import { useToast } from '@/hooks/use-toast'
 import { buildStyleLabels, formatDuration } from './helpers'
 import { type DramaMergeStatus } from './drama-final-cut-card'
+import { projectDetailQueryOptions } from './query'
 
 export function useProjectDetail() {
   const {
@@ -24,6 +26,7 @@ export function useProjectDetail() {
   const tp = useTranslations('projectDetail')
   const tn = useTranslations('nav')
   const tpr = useTranslations('project')
+  const queryClient = useQueryClient()
 
   // Build style labels once
   const STYLE_LABELS = buildStyleLabels(tpr)
@@ -98,23 +101,40 @@ export function useProjectDetail() {
   const [importSearch, setImportSearch] = useState('')
   const [applyingAssetId, setApplyingAssetId] = useState<string | null>(null)
 
-  // Fetch drama detail
+  // Details are cached and deduplicated with list-card prefetches. Navigation
+  // can render immediately while this query fills the skeleton.
+  const detailQuery = useQuery({
+    ...projectDetailQueryOptions(selectedDramaId ?? ''),
+    enabled: !!selectedDramaId,
+    initialData: currentDrama?.id === selectedDramaId ? currentDrama : undefined,
+  })
+
+  useEffect(() => {
+    if (detailQuery.data && detailQuery.data.id === selectedDramaId) {
+      setCurrentDrama(detailQuery.data)
+    }
+  }, [detailQuery.data, selectedDramaId, setCurrentDrama])
+
+  useEffect(() => {
+    if (detailQuery.error) {
+      toast({ title: tp('loadDetailFailed'), description: String(detailQuery.error), variant: 'destructive' })
+    }
+  }, [detailQuery.error, toast, tp])
+
   const fetchDrama = useCallback(async () => {
     if (!selectedDramaId) return
-    setLoading(true)
     try {
-      const detail = await api.dramas.get(selectedDramaId)
+      // Mutation handlers call this function and need a fresh server value;
+      // normal navigation still uses the 30 second shared cache.
+      const detail = await queryClient.fetchQuery({
+        ...projectDetailQueryOptions(selectedDramaId),
+        staleTime: 0,
+      })
       setCurrentDrama(detail)
     } catch (err) {
       toast({ title: tp('loadDetailFailed'), description: String(err), variant: 'destructive' })
-    } finally {
-      setLoading(false)
     }
-  }, [selectedDramaId, setCurrentDrama, setLoading, toast, tp])
-
-  useEffect(() => {
-    fetchDrama()
-  }, [fetchDrama])
+  }, [selectedDramaId, queryClient, setCurrentDrama, toast, tp])
 
   // ── Drama final cut (整剧成片) handlers ──────────────
   const fetchMergeStatus = useCallback(async () => {
@@ -128,8 +148,22 @@ export function useProjectDetail() {
   }, [selectedDramaId])
 
   useEffect(() => {
-    fetchMergeStatus()
-  }, [fetchMergeStatus])
+    if (!selectedDramaId) return
+    setMergeStatus(null)
+    setBatchStatus(null)
+    let cancelled = false
+    // These are independent read-only endpoints; start them together so a
+    // slow merge-status response cannot delay batch-status rendering.
+    void Promise.allSettled([
+      api.dramas.getDramaMergeStatus(selectedDramaId),
+      api.dramas.getBatchStatus(selectedDramaId),
+    ]).then(([mergeResult, batchResult]) => {
+      if (cancelled) return
+      if (mergeResult.status === 'fulfilled') setMergeStatus(mergeResult.value)
+      if (batchResult.status === 'fulfilled') setBatchStatus(batchResult.value)
+    })
+    return () => { cancelled = true }
+  }, [selectedDramaId])
 
   // Refresh merge readiness when a batch pipeline run finishes
   const batchFinished = batchStatus?.status === 'completed'
@@ -187,7 +221,8 @@ export function useProjectDetail() {
     }
   }
 
-  const drama = currentDrama as DramaDetail | null
+  const drama = (currentDrama?.id === selectedDramaId ? currentDrama : null) as DramaDetail | null
+  const detailLoading = detailQuery.isPending || (detailQuery.isFetching && !detailQuery.data)
 
   // Title editing handlers
   const handleStartEditTitle = () => {
@@ -289,10 +324,6 @@ export function useProjectDetail() {
       setBatchStatus(null)
     }
   }, [selectedDramaId])
-
-  useEffect(() => {
-    fetchBatchStatus()
-  }, [fetchBatchStatus])
 
   // Poll batch status when running
   useEffect(() => {
@@ -407,7 +438,7 @@ export function useProjectDetail() {
     navigateToEpisode,
     navigateToScriptWorkbench,
     setLoading,
-    loading,
+    loading: detailLoading || loading,
     toast,
     tc,
     tp,
