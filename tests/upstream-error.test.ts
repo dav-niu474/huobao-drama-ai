@@ -21,8 +21,8 @@ vi.mock('@/lib/agents/tools/executors', () => ({ getExecutorsForAgent: () => ({}
 vi.mock('@/lib/agents/skills', () => ({ loadAgentSkill: () => null }))
 
 const errorCases = [
-  { status: 401, text: '{"error":"invalid_api_key"}', message: 'AI 供应商认证失败 (HTTP 401)：请检查 API Key 是否正确配置' },
-  { status: 403, text: 'Forbidden', message: 'AI 供应商认证失败 (HTTP 403)：请检查 API Key 是否正确配置' },
+  { status: 401, text: '{"error":"invalid_api_key"}', message: 'AI 供应商认证失败 (HTTP 401)：请检查 API Key 是否正确配置：{"error":"invalid_api_key"}' },
+  { status: 403, text: 'Forbidden', message: 'AI 调用失败 (HTTP 403)：Forbidden' },
   { status: 404, text: '{"error":{"message":"upstream route not found"}}', message: '模型不可用 (HTTP 404)：请在设置中切换其他模型' },
   { status: 410, text: 'Model retired', message: '模型不可用 (HTTP 410)：请在设置中切换其他模型' },
   { status: 400, text: '{"error":{"code":"model_not_found"}}', message: '模型不可用 (HTTP 400)：请在设置中切换其他模型' },
@@ -64,9 +64,11 @@ describe('friendlyUpstreamError', () => {
       .toBe('当前模型未开通或资源池未绑定 (HTTP 400)：请在设置中切换模型或供应商')
   })
 
-  it('gives authentication status priority over body keywords', () => {
+  it('preserves 403 model errors and maps quota errors with upstream detail', () => {
     expect(friendlyUpstreamError(403, '{"code":"model_not_found"}'))
-      .toBe('AI 供应商认证失败 (HTTP 403)：请检查 API Key 是否正确配置')
+      .toBe('模型不可用 (HTTP 403)：请在设置中切换其他模型')
+    expect(friendlyUpstreamError(403, 'token quota is not enough'))
+      .toBe('供应商额度不足 (HTTP 403)：token quota is not enough')
   })
 
   it('keeps resource binding advice when the message also says model not found', () => {

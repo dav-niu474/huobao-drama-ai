@@ -87,6 +87,7 @@ export const dramas = {
         targetDuration?: string
         genreStyle?: string
         targetPlatform?: string
+        modelSelection?: string
       }
     ) =>
       request<{

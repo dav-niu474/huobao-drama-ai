@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
 import { useAppStore } from '@/lib/store'
 import { api, type ProviderConfig, type AiCategory, type ProviderPreset } from '@/lib/api'
-import { capabilityForModelId, humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
+import { capabilityForModelId, decodeModelSelection, humanizeDiscoverError, mergeDiscoveredModels, parseStoredModels, type ProviderModelEntry } from '@/lib/provider-models'
 import { PROVIDER_PRESETS, SUPPLIER_PRESETS } from '@/lib/provider-presets'
 import { inferModelType } from '@/lib/model-type-detection'
 import { useToast } from '@/hooks/use-toast'
@@ -230,6 +230,27 @@ export function useSettingsView() {
     },
     [toast, ts]
   )
+
+  const selectWorkspaceModel = useCallback(async (category: AiCategory, selection: string) => {
+    setWorkspaceModel(category, selection)
+    const chosen = decodeModelSelection(selection)
+    if (!chosen.provider || !chosen.model) return
+    const userRecord = userProvidersData[category]?.find((p) => p.provider === chosen.provider)
+    try {
+      if (userRecord) {
+        const result = await api.userProvider.save({ category, provider: chosen.provider, apiKey: userRecord.apiKey, baseUrl: userRecord.baseUrl, model: chosen.model, protocol: userRecord.protocol, models: userRecord.models, isActive: true })
+        setUserProvidersData(result.providers as Record<string, ProviderConfig[]>)
+      } else {
+        const globalRecord = providersData[category]?.find((p) => p.provider === chosen.provider)
+        if (globalRecord) {
+          const result = await api.userProvider.save({ category, provider: chosen.provider, apiKey: '', baseUrl: globalRecord.baseUrl, model: chosen.model, protocol: globalRecord.protocol, models: globalRecord.models, isActive: true })
+          setUserProvidersData(result.providers as Record<string, ProviderConfig[]>)
+        }
+      }
+    } catch (err) {
+      toast({ title: ts('saveFailed'), description: String(err), variant: 'destructive' })
+    }
+  }, [setWorkspaceModel, userProvidersData, providersData, setUserProvidersData, updateProvidersFromResponse, toast, ts])
 
   // Handle deleting user provider config
   const handleDeleteUserProvider = useCallback(
@@ -598,7 +619,7 @@ export function useSettingsView() {
 
 
   return {
-    navigateToProjects, workspaceModels, setWorkspaceModel, toast, ts, tc,
+    navigateToProjects, workspaceModels, setWorkspaceModel, selectWorkspaceModel, toast, ts, tc,
     isAdmin, setIsAdmin, providersData, setProvidersData, presetsData, setPresetsData,
     userProvidersData, setUserProvidersData, hasDefaultData, setHasDefaultData, loading,
     setLoading, savingProvider, setSavingProvider, savingUserProvider, setSavingUserProvider,

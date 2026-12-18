@@ -148,14 +148,10 @@ export async function hasGlobalDefaultProvider(category: AiCategory): Promise<bo
  *   - Platform API keys are NEVER leaked through the UserProvider path
  */
 export async function getActiveProviderForUser(category: AiCategory, userId?: string): Promise<ProviderConfig | null> {
-  // 1. If userId provided, check for user-level active provider first
   if (userId) {
     const userProvider = await db.userProvider.findFirst({
       where: { userId, category, isActive: true },
     })
-    // Only use UserProvider if it has a non-empty, non-placeholder apiKey
-    // If apiKey is empty or a placeholder, skip it and fall through to global getActiveProvider()
-    // This ensures platform keys are never leaked through the user path
     if (userProvider && userProvider.apiKey && !isPlaceholderKey(userProvider.apiKey)) {
       const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === userProvider.provider)
       return {
@@ -168,9 +164,91 @@ export async function getActiveProviderForUser(category: AiCategory, userId?: st
         isActive: true,
       }
     }
+    // Empty-key active row = the user's persisted Models choice of a platform
+    // provider. Honor that provider/model instead of silently falling back to
+    // whichever platform provider happens to be active (the 403 root cause).
+    if (userProvider?.provider) {
+      const selected = await resolvePlatformProvider(category, userProvider.provider, userProvider.model || undefined, userId)
+      if (selected) return selected
+    }
   }
-  // 2. Fallback to global getActiveProvider (AiProvider DB + env vars)
   return getActiveProvider(category)
+}
+
+/**
+ * Resolve a platform (AiProvider) record by slug for an explicit selection.
+ * A non-admin may only spend the platform key of the currently active
+ * provider; an admin may select any configured platform provider (that is
+ * what Settings -> Models lists for them). Env-var keys count as configured.
+ */
+async function resolvePlatformProvider(category: AiCategory, providerSlug: string, model: string | undefined, userId?: string): Promise<ProviderConfig | null> {
+  const global = await db.aiProvider.findUnique({ where: { category_provider: { category, provider: providerSlug } } }) as any
+  const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === providerSlug)
+  const dbKey = global && !isPlaceholderKey(global.apiKey) ? global.apiKey : ''
+  const envKey = preset?.envKey ? (process.env[preset.envKey] || process.env[preset.envKey.toLowerCase()] || '') : ''
+  const key = dbKey || (isPlaceholderKey(envKey) ? '' : envKey)
+  const noKey = providerSlug === 'z-ai-sdk' || providerSlug === 'edge-tts'
+  if (!key && !noKey) return null
+  if (!global?.isActive) {
+    const user = userId ? await db.user.findUnique({ where: { id: userId }, select: { role: true } }).catch(() => null) : null
+    if (user?.role !== 'admin') return null
+  }
+  return {
+    category,
+    provider: providerSlug,
+    name: global?.name || preset?.name || providerSlug,
+    apiKey: key,
+    baseUrl: global?.baseUrl || preset?.defaultBaseUrl || '',
+    model: model || resolveModel(providerSlug, global?.model || '', preset),
+    isActive: true,
+    protocol: global?.protocol || undefined,
+    models: global?.models,
+  }
+}
+
+/** Resolve the provider explicitly chosen in Models/project config. */
+export async function getProviderForUserSelection(category: AiCategory, selection: { provider?: string; model?: string }, userId?: string): Promise<ProviderConfig | null> {
+  if (!selection.provider) {
+    const active = await getActiveProviderForUser(category, userId)
+    if (!selection.model || !active || active.model === selection.model) {
+      return active && selection.model ? { ...active, model: selection.model } : active
+    }
+    if (parseEnabledModelIds(active.models).includes(selection.model)) {
+      return { ...active, model: selection.model }
+    }
+    // Bare model id (legacy lock): route to the provider that actually has
+    // this model enabled instead of cross-sending it to the active provider.
+    if (userId) {
+      const own = await db.userProvider.findMany({ where: { userId, category } }) as any[]
+      const owner = own.find((r) => r.apiKey && !isPlaceholderKey(r.apiKey) && (r.model === selection.model || parseEnabledModelIds(r.models).includes(selection.model!)))
+      if (owner) return getProviderForUserSelection(category, { provider: owner.provider, model: selection.model }, userId)
+    }
+    const platform = await db.aiProvider.findMany({ where: { category } }) as any[]
+    const owner = platform.find((r) => r.model === selection.model || parseEnabledModelIds(r.models).includes(selection.model!))
+    if (owner) {
+      const resolved = await resolvePlatformProvider(category, owner.provider, selection.model, userId)
+      if (resolved) return resolved
+    }
+    // Unknown to every enabled list (agent config / connection test): honor
+    // it on the active provider as before.
+    return { ...active, model: selection.model }
+  }
+  if (userId) {
+    const up = await db.userProvider.findUnique({ where: { userId_category_provider: { userId, category, provider: selection.provider } } }) as any
+    if (up?.apiKey && !isPlaceholderKey(up.apiKey)) {
+      const preset = PROVIDER_PRESETS[category]?.find((p) => p.provider === up.provider)
+      return { category, provider: up.provider, name: up.name || preset?.name || up.provider, apiKey: up.apiKey, baseUrl: up.baseUrl || preset?.defaultBaseUrl || '', model: selection.model || resolveModel(up.provider, up.model, preset), isActive: true, protocol: up.protocol || undefined, models: up.models }
+    }
+  }
+  return resolvePlatformProvider(category, selection.provider, selection.model, userId)
+}
+
+function parseEnabledModelIds(models: string | null | undefined): string[] {
+  if (!models) return []
+  try {
+    const parsed = JSON.parse(models)
+    return Array.isArray(parsed) ? parsed.filter((m: any) => m?.enabled && typeof m?.id === 'string').map((m: any) => m.id) : []
+  } catch { return [] }
 }
 
 /**

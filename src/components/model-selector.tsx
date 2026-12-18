@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { api, type AiCategory, type ProviderConfig, type ModelOption } from '@/lib/api'
-import { enabledModelsForCapability } from '@/lib/provider-models'
+import { decodeModelSelection, encodeModelSelection, enabledModelsForCapability } from '@/lib/provider-models'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -39,7 +39,7 @@ const QUICK_FILTER_TAGS = ['推荐', '最新', '快速', '推理', '免费']
 interface GroupedModels {
   provider: string
   providerName: string
-  models: (ModelOption & { providerName: string })[]
+  models: (ModelOption & { providerName: string; provider: string })[]
 }
 
 export function ModelSelector({ category, value, onChange, disabled }: ModelSelectorProps) {
@@ -64,9 +64,9 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
     const models = enabledModelsForCapability(providerRecords, category)
     const byProvider = new Map<string, GroupedModels>()
     for (const model of models) {
-      const key = model.providerName
-      const group = byProvider.get(key) ?? { provider: key, providerName: key, models: [] }
-      group.models.push({ id: model.id, name: model.name, tags: [], providerName: key })
+      const key = model.provider
+      const group = byProvider.get(key) ?? { provider: key, providerName: model.providerName, models: [] }
+      group.models.push({ id: model.id, name: model.name, tags: [], providerName: model.providerName, provider: model.provider })
       byProvider.set(key, group)
     }
     return [...byProvider.values()]
@@ -74,7 +74,7 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
 
   // Flat list for name lookup
   const allModels = useMemo(() => {
-    const flat: (ModelOption & { providerName: string })[] = []
+    const flat: (ModelOption & { providerName: string; provider: string })[] = []
     for (const g of grouped) {
       flat.push(...g.models)
     }
@@ -114,7 +114,8 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
   const filteredCount = filtered.reduce((acc, g) => acc + g.models.length, 0)
 
   // Find the display name for current model
-  const currentModel = allModels.find(m => m.id === value)
+  const selectedModel = decodeModelSelection(value)
+  const currentModel = allModels.find(m => m.id === selectedModel.model && (!selectedModel.provider || m.provider === selectedModel.provider))
   const displayName = currentModel?.name || value || '未选择'
 
   // Find which provider the current model belongs to
@@ -251,14 +252,15 @@ export function ModelSelector({ category, value, onChange, disabled }: ModelSele
               </div>
               {/* Model items */}
               {group.models.map((m) => {
-                const isSelected = value === m.id
+                const selected = decodeModelSelection(value)
+                const isSelected = selected.model === m.id && (!selected.provider || selected.provider === group.provider)
                 return (
                   <div
                     key={m.id}
                     data-selected={isSelected ? 'true' : undefined}
                     role="option"
                     aria-selected={isSelected}
-                    onClick={() => { onChange(m.id); setOpen(false) }}
+                    onClick={() => { onChange(encodeModelSelection(group.provider, m.id)); setOpen(false) }}
                     className={`w-full flex items-start gap-2.5 px-3 py-2 text-left hover:bg-muted/60 transition-colors cursor-pointer ${
                       isSelected ? 'bg-primary/5' : ''
                     }`}

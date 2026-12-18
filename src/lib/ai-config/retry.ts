@@ -1,12 +1,18 @@
 /** Shared provider error handling and retry policies. */
 
 export function friendlyUpstreamError(status: number, text: string): string {
-  if (status === 401 || status === 403) return `AI 供应商认证失败 (HTTP ${status})：请检查 API Key 是否正确配置`
+  const safeText = text
+    .replace(/(Bearer\s+)[^\s"'<>]+/gi, '$1[已脱敏]')
+    .replace(/((?:api[_-]?key|authorization|token)["'\s]*[:=]["'\s]*)[^\s,"'<>}]+/gi, '$1[已脱敏]')
+    .slice(0, 200)
+  const details = safeText ? `：${safeText}` : ''
+  if (status === 401) return `AI 供应商认证失败 (HTTP 401)：请检查 API Key 是否正确配置${details}`
+  if (status === 403 && /quota|额度|余额|insufficient[_ -]?(?:credit|balance)|billing/i.test(text)) return `供应商额度不足 (HTTP 403)：${safeText}`
   if (/ResourcePoolNoMatchingBinding|failed_precondition/i.test(text)) return `当前模型未开通或资源池未绑定 (HTTP ${status})：请在设置中切换模型或供应商`
   if (status === 404 || status === 410 || /model[_\s-]*(?:not[_\s-]*(?:found|exist(?:s)?|available)|unavailable)|\bmodel\b.{0,100}?(?:does not exist|doesn't exist|not found|not available|unavailable)|no such model|模型(?:不存在|不可用)/i.test(text)) return `模型不可用 (HTTP ${status})：请在设置中切换其他模型`
   if (status === 429 || /\b(?:video_)?queue_full\b/i.test(text)) return `上游繁忙或队列已满 (HTTP ${status})：请稍后重试`
   if (status === 503) return `上游服务暂时不可用 (HTTP ${status})：请稍后重试`
-  return `AI 调用失败 (HTTP ${status})：${text.slice(0, 200)}`
+  return `AI 调用失败 (HTTP ${status})：${safeText}`
 }
 
 const AI_RETRY_DELAYS_MS = [2000, 8000, 20000]

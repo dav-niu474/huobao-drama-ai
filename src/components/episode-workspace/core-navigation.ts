@@ -114,7 +114,7 @@ export function useCoreNavigationHandlers(ctx: WorkspaceContext) {
       setScriptGenerating(true)
       setAiLoading(true)
       try {
-        const result = await api.episodes.generateScript(selectedEpisodeId, opts)
+        const result = await api.episodes.generateScript(selectedEpisodeId, { ...opts, modelSelection: workspaceModels.llm || undefined })
         if (!result.scriptContent) {
           throw new Error('AI 返回空结果')
         }

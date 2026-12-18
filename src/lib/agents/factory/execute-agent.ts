@@ -26,7 +26,7 @@ export async function executeAgent(
   dramaId: string,
   message: string,
   onProgress?: AgentProgressCallback,
-  options?: { modelOverride?: string; userId?: string }
+  options?: { modelOverride?: string; providerOverride?: string; userId?: string }
 ): Promise<AgentExecutionResult> {
   // 1. Get agent config from DB (or use defaults)
   const dbConfig = await getAgentConfig(agentType)
@@ -106,6 +106,7 @@ export async function executeAgent(
 
     const response = await callLLMWithTools(messages, openAITools, {
       model,
+      provider: options?.providerOverride,
       temperature,
       maxTokens,
       userId: options?.userId,

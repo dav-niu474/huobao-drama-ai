@@ -4,7 +4,7 @@ import type { SettingsViewState } from './types'
 
 import { getTypeTagColor } from '@/lib/model-type-detection'
 import type { AiCategory } from '@/lib/api'
-import { enabledModelsForCapability } from '@/lib/provider-models'
+import { enabledModelsForCapability, encodeModelSelection } from '@/lib/provider-models'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +19,7 @@ import { AgentConfigCard } from './agent-config-card'
 import { ProviderDetailView } from './provider-detail'
 
 export function SettingsContent({ settings }: { settings: SettingsViewState }) {
-  const { settingsTab, addingCustom, editingProvider, handleCancelEdit, tc, editName, setEditName, editBaseUrl, setEditBaseUrl, editApiKey, setEditApiKey, editShowKey, setEditShowKey, editProtocol, setEditProtocol, discovering, handleDiscoverModels, discoverError, discoveredModels, editModel, setEditModel, handleModelTypeChange, handleModelEnabledChange, handleAddManualModel, manualModelId, setManualModelId, manualModelCapability, setManualModelCapability, customTestResult, testingCustom, handleTestCustomConnection, handleSaveCustom, selectedProviderKey, providersData, userProvidersData, PROVIDER_PRESETS, isAdmin, handleSaveProvider, handleSaveUserProvider, handleEditProvider, handleTestConnection, handleDeleteUserProvider, savingUserProvider, ts, agentsList, agentSaving, handleSaveAgent, workspaceModels, setWorkspaceModel, presetsData } = settings
+  const { settingsTab, addingCustom, editingProvider, handleCancelEdit, tc, editName, setEditName, editBaseUrl, setEditBaseUrl, editApiKey, setEditApiKey, editShowKey, setEditShowKey, editProtocol, setEditProtocol, discovering, handleDiscoverModels, discoverError, discoveredModels, editModel, setEditModel, handleModelTypeChange, handleModelEnabledChange, handleAddManualModel, manualModelId, setManualModelId, manualModelCapability, setManualModelCapability, customTestResult, testingCustom, handleTestCustomConnection, handleSaveCustom, selectedProviderKey, providersData, userProvidersData, PROVIDER_PRESETS, isAdmin, handleSaveProvider, handleSaveUserProvider, handleEditProvider, handleTestConnection, handleDeleteUserProvider, savingUserProvider, ts, agentsList, agentSaving, handleSaveAgent, workspaceModels, setWorkspaceModel, selectWorkspaceModel, presetsData } = settings
 
   return (
     <>
@@ -409,6 +409,13 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                   const videoModels = getModels('video')
                   const imageModels = getModels('image')
                   const textModels = getModels('llm')
+                  // Legacy bare model ids display as their owning provider's encoded selection.
+                  const selectValue = (cat: AiCategory, models: typeof textModels) => {
+                    const raw = workspaceModels?.[cat] || ''
+                    if (!raw || raw.includes('::')) return raw
+                    const owner = models.find(m => m.id === raw)
+                    return owner ? encodeModelSelection(owner.provider, owner.id) : raw
+                  }
 
                   return (
                     <>
@@ -418,15 +425,15 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         <h3 className="text-sm font-medium mb-3">默认视频模型</h3>
                         {videoModels.length > 0 ? (
                           <Select
-                            value={workspaceModels?.video || ''}
-                            onValueChange={(v) => setWorkspaceModel('video', v)}
+                            value={selectValue('video', videoModels)}
+                            onValueChange={(v) => selectWorkspaceModel('video', v)}
                           >
                             <SelectTrigger className="w-full">
                               <SelectValue placeholder="选择视频模型" />
                             </SelectTrigger>
                             <SelectContent>
                               {videoModels.map(m => (
-                                <SelectItem key={m.id} value={m.id}>
+                                <SelectItem key={m.id} value={encodeModelSelection(m.provider, m.id)}>
                                   {m.providerName} · {m.name}
                                 </SelectItem>
                               ))}
@@ -443,15 +450,15 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                         <h3 className="text-sm font-medium mb-3">默认图片模型</h3>
                         {imageModels.length > 0 ? (
                           <Select
-                            value={workspaceModels?.image || ''}
-                            onValueChange={(v) => setWorkspaceModel('image', v)}
+                            value={selectValue('image', imageModels)}
+                            onValueChange={(v) => selectWorkspaceModel('image', v)}
                           >
                             <SelectTrigger className="w-full">
                               <SelectValue placeholder="选择图片模型" />
                             </SelectTrigger>
                             <SelectContent>
                               {imageModels.map(m => (
-                                <SelectItem key={m.id} value={m.id}>
+                                <SelectItem key={m.id} value={encodeModelSelection(m.provider, m.id)}>
                                   {m.providerName} · {m.name}
                                 </SelectItem>
                               ))}
@@ -473,15 +480,15 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                             <label className="text-xs text-muted-foreground mb-1.5 block">剧本生成 (Script Generation)</label>
                             {textModels.length > 0 ? (
                               <Select
-                                value={workspaceModels?.llm || ''}
-                                onValueChange={(v) => setWorkspaceModel('llm', v)}
+                                value={selectValue('llm', textModels)}
+                                onValueChange={(v) => selectWorkspaceModel('llm', v)}
                               >
                                 <SelectTrigger className="w-full">
                                   <SelectValue placeholder="自动选择" />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {textModels.map(m => (
-                                    <SelectItem key={m.providerName + ':' + m.id} value={m.id}>
+                                  <SelectItem key={m.providerName + ':' + m.id} value={encodeModelSelection(m.provider, m.id)}>
                                       {m.providerName} · {m.name}
                                     </SelectItem>
                                   ))}
@@ -498,15 +505,15 @@ export function SettingsContent({ settings }: { settings: SettingsViewState }) {
                               const ttsModels = getModels('tts')
                               return ttsModels.length > 0 ? (
                                 <Select
-                                  value={workspaceModels?.tts || ''}
-                                  onValueChange={(v) => setWorkspaceModel('tts', v)}
+                                  value={selectValue('tts', ttsModels)}
+                                  onValueChange={(v) => selectWorkspaceModel('tts', v)}
                                 >
                                   <SelectTrigger className="w-full">
                                     <SelectValue placeholder="自动选择" />
                                   </SelectTrigger>
                                   <SelectContent>
                                     {ttsModels.map(m => (
-                                      <SelectItem key={m.id} value={m.id}>
+                                      <SelectItem key={m.id} value={encodeModelSelection(m.provider, m.id)}>
                                         {m.providerName} · {m.name}
                                       </SelectItem>
                                     ))}

@@ -62,6 +62,8 @@ describe('provider model selection', () => {
     expect(humanizeDiscoverError(new Error('HTTP 401: secret details'))).toContain('API Key 无效')
     expect(humanizeDiscoverError(new Error('fetch timeout'))).toContain('连接超时')
     expect(humanizeDiscoverError(new Error('404'))).toContain('Base URL')
+    expect(humanizeDiscoverError(new Error('供应商额度不足 (HTTP 403)：token quota is not enough'))).toContain('token quota is not enough')
+    expect(humanizeDiscoverError(new Error('HTTP 403: forbidden by policy'))).toContain('forbidden by policy')
   })
   it('does not leak unconfigured preset defaults into Models', () => {
     const records = [

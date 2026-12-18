@@ -1,5 +1,6 @@
 import { userIdContext, aiClient } from '@/lib/ai-config'
 import { db } from '@/lib/db'
+import { decodeModelSelection } from '@/lib/provider-models'
 
 // ============================================================
 // 统一的剧集剧本生成核心（Toonflow 风格格式）
@@ -48,6 +49,8 @@ export interface GenerateEpisodeScriptOptions {
   instruction?: string
   /** AI 供应商解析用的用户 ID（批量管线等脱离请求上下文的场景传入） */
   userId?: string
+  /** Encoded Models selection: provider::model. */
+  modelSelection?: string
 }
 
 export interface GeneratedScriptResult {
@@ -210,10 +213,13 @@ ${instruction ? `\n## 用户补充要求\n${instruction}\n` : ''}
 7. 不要输出任何 XML 标签、标题、梗概或解释，直接输出第一个场景`
 
     // 批量管线等脱离请求 ALS 上下文的场景，显式注入用户身份以解析其 AI 供应商配置
+    const selected = decodeModelSelection(options.modelSelection)
     const chat = () =>
       aiClient.chat(userPrompt, systemPrompt, {
         temperature: 0.75,
         max_tokens: 16384,
+        provider: selected.provider,
+        model: selected.model,
       })
     const raw = options.userId ? await userIdContext.run(options.userId, chat) : await chat()
 
