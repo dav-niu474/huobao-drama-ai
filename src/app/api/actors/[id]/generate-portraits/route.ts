@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { aiClient, friendlyUpstreamError, userIdContext } from '@/lib/ai-config'
 import { buildActorImagePrompt, parseActorModels, type ActorShotType } from '@/lib/actor-modeling'
 import { saveMediaFile } from '@/lib/file-storage'
+import { buildImagePrompt, getImageNegativePrompt, getImageParameters, type ImageQuality } from '@/lib/image-generation'
 
 const DEFAULT_SHOTS: ActorShotType[] = ['正面', '侧面', '全身', '表情']
 
@@ -16,7 +17,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const actor = await db.actor.findUnique({ where: { id } })
     if (!actor) return NextResponse.json({ error: '演员不存在' }, { status: 404 })
     if (actor.userId !== (session.user as any).id) return NextResponse.json({ error: '只能为自己的演员生成定妆照' }, { status: 403 })
-    const body = await req.json().catch(() => ({})) as { shotTypes?: unknown }
+    const body = await req.json().catch(() => ({})) as { shotTypes?: unknown; prompt?: string; quality?: ImageQuality }
+    const quality: ImageQuality = body.quality === 'high' ? 'high' : 'standard'
     const requested = Array.isArray(body.shotTypes) && body.shotTypes.length > 0 ? body.shotTypes : DEFAULT_SHOTS
     const shotTypes = requested.filter((shot): shot is ActorShotType => DEFAULT_SHOTS.includes(shot as ActorShotType))
     if (!shotTypes.length) return NextResponse.json({ error: 'shotTypes 无效' }, { status: 400 })
@@ -26,7 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await userIdContext.run((session.user as any).id, async () => {
       for (const shotType of shotTypes) {
         try {
-          const generated = await aiClient.generateImage(buildActorImagePrompt(parsed, shotType), 'blurry, low quality, distorted face, watermark, text', { width: 1024, height: 1024 })
+          const parameters = getImageParameters('actor_portrait', quality)
+          const generated = await aiClient.generateImage(buildImagePrompt({ purpose: 'actor_portrait', editablePrompt: body.prompt?.trim() || buildActorImagePrompt(parsed, shotType), anchors: { face: parsed.appearanceModel?.faceShape, hairstyle: parsed.appearanceModel?.hairstyle, signature: parsed.appearanceModel?.signatureFeatures } }), getImageNegativePrompt('actor_portrait'), parameters)
           const saved = await saveMediaFile(generated, { mimeType: 'image/png', category: 'actors', filename: `actor_${actor.id}_${shotType}_${Date.now()}` })
           images.push({ url: saved.url, label: shotType, isAnchor: shotType === '正面', generatedAt: new Date().toISOString() })
           results.push({ shotType, imageUrl: saved.url })

@@ -2,7 +2,7 @@
 
 import type { SettingsViewState } from './types'
 
-import { Check, Plus, Server } from 'lucide-react'
+import { Check, ExternalLink, Plus, Server } from 'lucide-react'
 import { SUPPLIER_PRESETS } from '@/lib/provider-presets'
 
 export function ProviderListPanel({ settings }: { settings: SettingsViewState }) {
@@ -37,14 +37,14 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
                     const isSelected = selectedProviderKey === key
                     const status = getPresetStatus(category as keyof typeof PROVIDER_PRESETS, preset.provider)
                     return (
+                          <div key={key} className="flex items-center gap-0.5">
                             <button
-                              key={key}
                               type="button"
                               onClick={() => {
                                 setSelectedProviderKey(key)
                                 handleCancelEdit()
                               }}
-                              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors text-left ${
+                              className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors text-left ${
                                 isSelected
                                   ? 'bg-primary/10 text-primary'
                                   : 'text-foreground hover:bg-muted/40'
@@ -66,6 +66,12 @@ export function ProviderListPanel({ settings }: { settings: SettingsViewState })
                                 <Check className="size-3 text-primary flex-shrink-0" />
                               )}
                             </button>
+                            {preset.signupUrl && (
+                              <a href={preset.signupUrl} target="_blank" rel="noopener noreferrer" title={`注册 ${preset.name} 获取 API Key`} aria-label={`注册 ${preset.name} 获取 API Key`} className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-muted/40 flex-shrink-0">
+                                <ExternalLink className="size-3" />
+                              </a>
+                            )}
+                          </div>
                     )
                   })}
                 </div>

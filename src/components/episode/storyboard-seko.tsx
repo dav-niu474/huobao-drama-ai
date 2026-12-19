@@ -9,6 +9,7 @@ import type { StoryboardPanelProps } from './types'
 import { useStoryboardSeko } from './storyboard-seko/use-storyboard-seko'
 import { SCROLLBAR_CLS, ShotMedia, StatusDots, cameraLabel, padShotNumber } from './storyboard-seko/shared'
 import { ShotDetailDialog } from './storyboard-seko/shot-detail-dialog'
+import { ShotReferenceSummary } from './storyboard-seko/shot-asset-picker'
 
 // ── Main panel ──────────────────────────────────────────────────
 
@@ -36,7 +37,7 @@ export function StoryboardSeko({
   handleUpdateStoryboard,
 }: StoryboardPanelProps) {
   const {
-    viewMode, setViewMode, selectedId, setSelectedId, characters, scenes, selectedSb,
+    viewMode, setViewMode, selectedId, setSelectedId, characters, scenes, props, selectedSb,
   } = useStoryboardSeko(episode?.dramaId ?? null, storyboards)
 
   const imgDone = storyboards.filter((s) => s.firstFrameUrl).length
@@ -243,6 +244,7 @@ export function StoryboardSeko({
                         {sb.dialogue}
                       </p>
                     )}
+                    <ShotReferenceSummary sb={sb} characters={characters} scenes={scenes} props={props} />
                   </div>
                 </div>
               )
@@ -296,6 +298,7 @@ export function StoryboardSeko({
                       <StatusDots sb={sb} />
                       <span className="text-[10px] text-neutral-500">{sb.duration}s</span>
                     </div>
+                    <ShotReferenceSummary sb={sb} characters={characters} scenes={scenes} props={props} />
                   </div>
                 </div>
               )
@@ -309,6 +312,7 @@ export function StoryboardSeko({
         sb={selectedSb}
         characters={characters}
         scenes={scenes}
+        props={props}
         copiedField={copiedField}
         uploadingField={uploadingField}
         generatingShotImg={generatingShotImg}

@@ -207,7 +207,7 @@ async function deleteFromDatabase(url: string): Promise<void> {
 async function saveToVercelBlob(buffer: Buffer, options: SaveOptions): Promise<SaveResult> {
   try {
     // @ts-ignore — @vercel/blob is optional, only available on Vercel
-    const { put } = await import('@vercel/blob')
+    const { put } = await import(/* webpackIgnore: true */ '@vercel/blob')
     const ext = getExtension(options.mimeType)
     const fileName = options.filename || `${Date.now()}_${randomUUID().slice(0, 8)}`
     const blobPath = `dramas/${options.dramaId || 'general'}/${options.category}/${fileName}${ext}`
@@ -233,7 +233,7 @@ async function saveToVercelBlob(buffer: Buffer, options: SaveOptions): Promise<S
 async function deleteFromVercelBlob(url: string): Promise<void> {
   try {
     // @ts-ignore — @vercel/blob is optional, only available on Vercel
-    const { del } = await import('@vercel/blob')
+    const { del } = await import(/* webpackIgnore: true */ '@vercel/blob')
     await del(url)
   } catch {
     // Silently ignore if blob storage not available

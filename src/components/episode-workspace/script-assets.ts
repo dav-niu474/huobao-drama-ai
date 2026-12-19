@@ -1,4 +1,6 @@
 import { requestImageCostConfirm } from '@/components/image-cost-confirm'
+import { referenceLockNotice } from '@/lib/reference-lock'
+import { parseIdList } from '@/lib/storyboard-asset-refs'
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAppStore, type EpisodeDetail, type Character, type Scene, type Prop, type Storyboard, type LockedConfig, type Episode } from '@/lib/store'
 import { api } from '@/lib/api'
@@ -300,7 +302,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate scene image ───────────────────────────────
   
     const handleGenerateSceneImage = async (sceneId: string) => {
-      if (!(await requestImageCostConfirm(1, '生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      if (!(await requestImageCostConfirm(1, '生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: referenceLockNotice(scenes.find((s) => s.id === sceneId)) }))) return
       setGeneratingSceneImg(sceneId)
       try {
         const result = await api.ai.generateSceneImage(sceneId) as Record<string, unknown>
@@ -323,7 +325,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate character image ───────────────────────────
   
     const handleGenerateCharImage = async (charId: string) => {
-      if (!(await requestImageCostConfirm(1, '生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      if (!(await requestImageCostConfirm(1, '生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: referenceLockNotice(characters.find((c) => c.id === charId)) }))) return
       setGeneratingCharImg(charId)
       try {
         const result = await api.ai.generateCharacterImage(charId) as Record<string, unknown>
@@ -346,7 +348,7 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
     // ── AI: Generate character sheet (三视图) ──────────────────
   
     const handleGenerateCharSheet = async (characterId: string) => {
-      if (!(await requestImageCostConfirm(2, '生成角色设定图 + 肖像', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      if (!(await requestImageCostConfirm(1, '生成角色设定图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: referenceLockNotice(characters.find((c) => c.id === characterId)) }))) return
       setGeneratingCharImg(characterId)
       try {
         await api.ai.generateCharacterSheet(characterId)
@@ -366,7 +368,8 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
         toast({ title: '该镜头没有图片提示词', variant: 'destructive' })
         return
       }
-      if (!(await requestImageCostConfirm(1, `生成镜头 ${storyboard.shotNumber} 图片`, { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      const citedCount = parseIdList(storyboard.characterIds).length + (storyboard.sceneId ? 1 : 0) + parseIdList(storyboard.propIds).length
+      if (!(await requestImageCostConfirm(1, `生成镜头 ${storyboard.shotNumber} 图片`, { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: citedCount > 0 ? `将引用本镜已选 ${citedCount} 项资产锚点（设定图/锁定参考图+圣经文本）作生成输入，仍按 1 张计费` : undefined }))) return
       setGeneratingShotImg(storyboard.id)
       try {
         const result = await api.ai.generateImage(
@@ -374,6 +377,8 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
           '1024x576',
           selectedEpisodeId || undefined,
           storyboard.dialogueChar || undefined,
+          undefined,
+          storyboard.id,
         ) as Record<string, unknown>
         if (result.status === 'processing' && result.taskId) {
           toast({ title: `镜头 ${storyboard.shotNumber} 图片生成中...` })
@@ -406,7 +411,8 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '没有可生成的镜头图片' })
         return
       }
-      if (!(await requestImageCostConfirm(pending.length, '批量生成镜头图片', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      const citedShots = pending.filter((sb) => parseIdList(sb.characterIds).length > 0 || sb.sceneId || parseIdList(sb.propIds).length > 0).length
+      if (!(await requestImageCostConfirm(pending.length, '批量生成镜头图片', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: citedShots > 0 ? `其中 ${citedShots} 个镜头将引用已选资产锚点作生成输入，仍按 ${pending.length} 张计费` : undefined }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: pending.length, message: '生成图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -421,6 +427,8 @@ export function createScriptAssetsHandlers(ctx: WorkspaceContext) {
                 '1024x576',
                 selectedEpisodeId || undefined,
                 sb.dialogueChar || undefined,
+                undefined,
+                sb.id,
               ) as Record<string, unknown>
               if (r.status === 'processing' && r.taskId) {
                 const pollResult = await pollAsyncTask('image', r.taskId as string, undefined, undefined, controller.signal)

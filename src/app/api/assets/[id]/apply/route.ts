@@ -158,7 +158,7 @@ export async function POST(
         )
       }
 
-      const prop = await db.prop.create({
+      const prop = await (db.prop.create as any)({
         data: {
           dramaId,
           name: asset.name,
@@ -166,6 +166,7 @@ export async function POST(
           description: assetData.description || '',
           imagePrompt: asset.imagePrompt || assetData.imagePrompt,
           imageUrl: asset.thumbnail,
+          ...(['bible','bibleVersion','sheetImageUrl','lockedReferenceImage','styleLock'].reduce((out: any, key) => { if (assetData[key] !== undefined) out[key] = key === 'bible' && typeof assetData[key] !== 'string' ? JSON.stringify(assetData[key]) : assetData[key]; return out }, {})),
           assetId,
         },
       })

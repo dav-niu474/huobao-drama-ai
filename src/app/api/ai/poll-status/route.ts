@@ -4,6 +4,37 @@ import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
 import { db } from '@/lib/db'
 
+async function persistCharacterCandidate(generation: any, imageUrl: string) {
+  if (!generation || !('characterId' in generation) || !generation.characterId || !generation.inputSnapshot) return
+  let snapshot: any
+  try { snapshot = JSON.parse(generation.inputSnapshot) } catch { return }
+  if (snapshot?.purpose !== 'character_candidate') return
+
+  const selectedCount = await (db as any).characterImageVersion.count({
+    where: { characterId: generation.characterId, purpose: 'portrait', isSelected: true },
+  })
+  const selected = selectedCount === 0
+  await (db as any).characterImageVersion.create({
+    data: {
+      characterId: generation.characterId,
+      purpose: 'portrait',
+      imageUrl,
+      prompt: snapshot.prompt || generation.prompt,
+      size: snapshot.size || generation.size,
+      referenceImages: JSON.stringify(snapshot.referenceImages || []),
+      generationGroup: snapshot.generationGroup || null,
+      candidateIndex: Number.isInteger(snapshot.candidateIndex) ? snapshot.candidateIndex : 0,
+      isSelected: selected,
+    },
+  })
+  if (selected) {
+    await db.character.update({
+      where: { id: generation.characterId },
+      data: { imageUrl, imagePrompt: snapshot.prompt || generation.prompt },
+    })
+  }
+}
+
 // POST /api/ai/poll-status - Check the status of an async AI generation task
 // Used by the client to poll for results when the API returns { status: 'processing', taskId }
 // v0.7: Saves polled image data to file storage instead of returning base64
@@ -41,6 +72,7 @@ export async function POST(request: NextRequest) {
       const pollRes = await fetch(pollReq.url, { method: pollReq.method, headers: pollReq.headers })
       const pollData = await pollRes.json()
       const pollParsed = adapter.parsePollResponse(pollData)
+      const imageGeneration = generation && 'characterId' in generation ? generation : null
 
       if (pollParsed.status === 'completed') {
         if (pollParsed.imageUrl) {
@@ -49,13 +81,14 @@ export async function POST(request: NextRequest) {
           const buffer = Buffer.from(await imgRes.arrayBuffer())
           const saveResult = await saveMediaFile(buffer, {
             mimeType: 'image/png',
-            category: 'storyboards',
-            dramaId,
+            category: imageGeneration?.characterId ? 'characters' : 'storyboards',
+            dramaId: generation?.dramaId || dramaId,
             filename: `async_img_${Date.now()}`,
           })
           const imageUrl = saveResult.url
           if (generation) {
             await db.imageGeneration.update({ where: { id: generation.id }, data: { imageUrl, status: 'completed', adoptState: 'pending' } })
+            await persistCharacterCandidate(generation, imageUrl)
             if (generation.storyboardId) {
               const snapshot = generation.inputSnapshot ? JSON.parse(generation.inputSnapshot) : {}
               const expected = snapshot.storyboardUpdatedAt ? new Date(snapshot.storyboardUpdatedAt) : null
@@ -71,12 +104,15 @@ export async function POST(request: NextRequest) {
           // Save base64 to file storage
           const saveResult = await saveMediaFile(pollParsed.imageBase64, {
             mimeType: 'image/png',
-            category: 'storyboards',
-            dramaId,
+            category: imageGeneration?.characterId ? 'characters' : 'storyboards',
+            dramaId: generation?.dramaId || dramaId,
             filename: `async_img_${Date.now()}`,
           })
           const imageUrl = saveResult.url
-          if (generation) await db.imageGeneration.update({ where: { id: generation.id }, data: { imageUrl, status: 'completed' } })
+          if (generation) {
+            await db.imageGeneration.update({ where: { id: generation.id }, data: { imageUrl, status: 'completed' } })
+            await persistCharacterCandidate(generation, imageUrl)
+          }
           return NextResponse.json({ status: 'completed', imageUrl, ...state })
         }
         return NextResponse.json({ status: 'completed', error: 'No image data' })

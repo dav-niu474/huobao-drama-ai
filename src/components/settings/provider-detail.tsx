@@ -68,6 +68,7 @@ import {
   Pencil,
   Server,
   RefreshCw,
+  ExternalLink,
 } from 'lucide-react'
 
 // ============================================================
@@ -268,6 +269,21 @@ export function ProviderDetailView({
           </div>
         </div>
       </div>
+
+      {supplierPreset?.signupUrl && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/20 bg-primary/5 px-4 py-3">
+          <div className="flex-1 min-w-48">
+            <p className="text-xs font-medium">还没有 {displayName} 账号？</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">注册供应商获取 API Key，填入下方即可拉取模型、体验工作台。</p>
+          </div>
+          <Button asChild size="sm" className="gap-1.5">
+            <a href={supplierPreset.signupUrl} target="_blank" rel="noopener noreferrer">
+              注册获取 API Key
+              <ExternalLink className="size-3.5" />
+            </a>
+          </Button>
+        </div>
+      )}
 
       {/* Connection info card */}
       <Card className="border-border/50">

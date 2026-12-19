@@ -3,9 +3,32 @@ import { joinProviderUrl } from '../url'
 import { parseSize } from '../utils/image'
 
 export class OpenAIImageAdapter implements ImageProviderAdapter {
+  buildEditRequest(
+    config: { baseUrl: string; apiKey: string; model: string },
+    params: { prompt: string; size?: string; referenceImagesData: ReferenceImageData[] }
+  ): ProviderRequest {
+    const body = new FormData()
+    body.append('model', config.model)
+    body.append('prompt', params.prompt)
+    body.append('size', params.size || '1024x1024')
+    body.append('n', '1')
+    const reference = params.referenceImagesData[0]
+    if (reference) {
+      const mimeType = reference.mimeType || 'image/png'
+      const extension = mimeType.split('/')[1]?.split('+')[0] || 'png'
+      body.append('image', new Blob([Buffer.from(reference.base64, 'base64')], { type: mimeType }), `reference.${extension}`)
+    }
+    return {
+      url: joinProviderUrl(config.baseUrl, '/v1', '/images/edits'),
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      body,
+    }
+  }
+
   buildGenerateRequest(
     config: { baseUrl: string; apiKey: string; model: string },
-    params: { prompt: string; size?: string; negativePrompt?: string; referenceImages?: string[]; referenceImagesData?: ReferenceImageData[] }
+    params: { prompt: string; size?: string; negativePrompt?: string; referenceImages?: string[]; referenceImagesData?: ReferenceImageData[]; quality?: 'standard' | 'high' }
   ): ProviderRequest {
     const url = joinProviderUrl(config.baseUrl, '/v1', '/images/generations')
 
@@ -28,6 +51,7 @@ export class OpenAIImageAdapter implements ImageProviderAdapter {
     }
     // GPT Image models only return b64_json and reject response_format.
     if (!isGptImage) body.response_format = 'url'
+    else body.quality = params.quality === 'high' ? 'high' : 'medium'
 
     // OpenAI GPT-Image-1 supports reference images via the image field
     // Also works with Chatfire and other OpenAI-compatible providers

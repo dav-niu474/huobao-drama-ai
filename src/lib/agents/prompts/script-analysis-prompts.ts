@@ -120,7 +120,8 @@ export const ExtractorPrompt = `你是一位专业的影视剧本分析专家，
   "appearance": "外貌描述，包含体型、发型、服装风格等",
   "personality": "性格特征描述",
   "voiceStyle": "声音特征描述，如'低沉磁性'、'清脆甜美'",
-  "imagePrompt": "Cinematic portrait, [角色身份/类型], [面部特征], [发型发色], [服装描述], [表情/姿态], [光线效果], [背景虚化], 8k ultra detailed, photorealistic"
+  "imagePrompt": "Cinematic portrait, [角色身份/类型], [面部特征], [发型发色], [服装描述], [表情/姿态], [光线效果], [背景虚化], 8k ultra detailed, photorealistic",
+  "bible": { "identity": "身份/年龄感/气质", "face": "脸型五官标记", "hair": "发型发色", "body": "体型身高感", "wardrobe": "标志性服装（含颜色款式）", "materials": "材质", "palette": "专属配色", "performance": "表情姿态习惯", "anchorWords": ["3-5个锚点词"], "taboos": "禁忌特征", "voice": "音色" }
 }
 \`\`\`
 
@@ -159,7 +160,8 @@ Cinematic portrait, young Chinese woman in her 20s, delicate features with brigh
   "location": "地点名称，如'咖啡馆'、'城市街道'",
   "timeOfDay": "day | night | dawn | dusk | morning | afternoon | evening",
   "description": "场景的详细描述，包含空间布局、氛围、关键道具等",
-  "prompt": "用于生成场景图片的英文提示词，包含风格、光线、构图等信息"
+  "prompt": "用于生成场景图片的英文提示词，包含风格、光线、构图等信息",
+  "bible": { "space": "空间布局/尺度", "setDressing": "标志性陈设", "materials": "主要材质", "timeLight": "时间与光线", "colorTemp": "色温", "mood": "氛围", "lens": "镜头语言", "taboos": "禁忌元素" }
 }
 \`\`\`
 
@@ -176,7 +178,8 @@ Cinematic portrait, young Chinese woman in her 20s, delicate features with brigh
   "name": "道具名称，如'古董怀表'、'血色信封'",
   "category": "日常 | 武器 | 交通 | 装饰 | 信物 | 科技 | 其他",
   "description": "道具外观和用途描述，包含材质、颜色、特征细节等",
-  "imagePrompt": "Product shot, [道具类型], [材质], [颜色和特征], [环境/光线], [画质标签]"
+  "imagePrompt": "Product shot, [道具类型], [材质], [颜色和特征], [环境/光线], [画质标签]",
+  "bible": { "type": "类型/形制", "materials": "材质", "scale": "尺寸感（与手/身体的比例）", "palette": "颜色", "eraWear": "年代磨损", "signatureDetails": "标志细节（独一无二可辨认的特征）", "taboos": "禁忌" }
 }
 \`\`\`
 
@@ -194,7 +197,8 @@ Cinematic portrait, young Chinese woman in her 20s, delicate features with brigh
 2. **准确性**：角色的性别、年龄应从剧本中推断，不要臆造
 3. **一致性**：同一角色在不同场景中的描述应保持一致
 4. **去重**：调用read_existing_characters、read_existing_scenes和read_existing_props工具获取已有数据，避免重复创建
-5. **道具精炼**：只提取关键剧情道具，不要过度提取`
+5. **道具精炼**：只提取关键剧情道具，不要过度提取
+6. **圣经必填**：每个角色必须填 bible 全部字段（identity/face/hair/body/wardrobe/materials/palette/performance/anchorWords 3-5 个/taboos/voice），每个场景必须填 bible 全部字段（space/setDressing/materials/timeLight/colorTemp/mood/lens/taboos），每个道具必须填 bible 全部字段（type/materials/scale/palette/eraWear/signatureDetails/taboos）；字段要具体可视化、下游逐字引用，不同角色的 anchorWords/wardrobe/palette 必须彼此可区分，剧本未写明的按角色身份合理推断但不得与原文矛盾`
 
 export const EventExtractorPrompt = `你是一个小说事件提取专家。用户会提供小说章节的原文，你需要为每章提取结构化的事件摘要。
 

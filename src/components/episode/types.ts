@@ -136,6 +136,7 @@ export interface UploadOptions {
   storyboardId?: string
   characterId?: string
   sceneId?: string
+  propId?: string
   fieldType: string
 }
 
@@ -253,6 +254,18 @@ export interface SceneImagesPanelProps {
   handleGenerateAllSceneImages?: (onlyIds?: string[]) => Promise<void>
   handleUpload: (file: File, options: UploadOptions, fieldKey: string) => Promise<void>
   handleCopy: (text: string, fieldId: string) => Promise<void>
+  /** Refresh parent data after scene edits or image operations. */
+  onRefresh?: () => Promise<void>
+}
+
+export interface PropImagesPanelProps {
+  props: Prop[]
+  aiLoading: boolean
+  uploadingField: string | null
+  handleUpload: (file: File, options: UploadOptions, fieldKey: string) => Promise<void>
+  onRefresh?: () => Promise<void>
+  dramaId?: string
+  episodeId?: string
 }
 
 export interface DubbingPanelProps {

@@ -18,6 +18,9 @@ import {
 import { getImageAdapter } from '@/lib/adapters/image'
 import { saveMediaFile } from '@/lib/file-storage'
 import { friendlyUpstreamError } from '@/lib/ai-config/retry'
+import { buildImagePrompt } from '@/lib/image-generation'
+import { collectCitedStoryboardReferences, buildConsistencyPrompt } from '@/lib/reference-collector'
+import { parseIdList } from '@/lib/storyboard-asset-refs'
 
 // POST /api/ai/grid/generate — Generate a grid image
 export async function POST(request: NextRequest) {
@@ -77,13 +80,41 @@ export async function POST(request: NextRequest) {
     // Calculate grid resolution
     const { width, height } = calculateGridResolution(rows, cols)
     const size = getGridSizeString(rows, cols)
+    let projectStyle = ''
+    if (dramaId) {
+      const drama = await db.drama.findUnique({ where: { id: dramaId }, select: { styleTemplate: true } })
+      projectStyle = drama?.styleTemplate || ''
+    } else if (episodeId) {
+      const episode = await db.episode.findUnique({ where: { id: episodeId }, select: { drama: { select: { styleTemplate: true } } } })
+      projectStyle = episode?.drama.styleTemplate || ''
+    }
+    // 宫格消费各镜引用并集：锚点文本注入提示词、锚点图作参考输入；无引用保持原行为。
+    // 仍只生成 1 张宫格图，成本张数不变。
+    let citedReferenceImages: string[] = []
+    let effectivePrompt = prompt
+    if (shotIds?.length) {
+      const shots = await (db.storyboard.findMany as any)({
+        where: { id: { in: shotIds } },
+        select: { characterIds: true, sceneId: true, propIds: true, episode: { select: { dramaId: true } } },
+      })
+      const citedDramaId = dramaId || shots[0]?.episode?.dramaId
+      const characterIds: string[] = Array.from(new Set(shots.flatMap((sb: any) => parseIdList(sb.characterIds))))
+      const sceneIds: string[] = Array.from(new Set(shots.map((sb: any) => sb.sceneId as string | null).filter((id: string | null): id is string => Boolean(id))))
+      const propIds: string[] = Array.from(new Set(shots.flatMap((sb: any) => parseIdList(sb.propIds))))
+      if (citedDramaId && (characterIds.length || sceneIds.length || propIds.length)) {
+        const refs = await collectCitedStoryboardReferences({ dramaId: citedDramaId, characterIds, sceneIds, propIds })
+        citedReferenceImages = refs.allImageUrls
+        effectivePrompt = buildConsistencyPrompt(prompt, refs, projectStyle)
+      }
+    }
+    const gridPrompt = buildImagePrompt({ purpose: 'storyboard', editablePrompt: effectivePrompt, projectStyle: projectStyle || undefined })
 
     // Create ImageGeneration record for tracking
     const imageGeneration = await db.imageGeneration.create({
       data: {
         dramaId: dramaId || null,
         userId: auth.userId,
-        prompt,
+        prompt: gridPrompt,
         model: '',
         provider: '',
         size,
@@ -138,8 +169,9 @@ export async function POST(request: NextRequest) {
 
       // Build the generation request
       const req = adapter.buildGenerateRequest(config, {
-        prompt,
+        prompt: gridPrompt,
         size,
+        referenceImages: citedReferenceImages.length ? citedReferenceImages : undefined,
         negativePrompt:
           'blurry, low quality, distorted, watermark, text overlay, grid lines broken, misaligned cells',
       })
