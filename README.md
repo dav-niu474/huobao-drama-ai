@@ -198,6 +198,14 @@ src/
 
 ## 🤖 支持的 AI 供应商
 
+### ⭐ GrooRoute（推荐体验）
+[GrooRoute](https://grooroute.com/) 是 OpenAI 兼容的模型聚合供应商，文本、图片等模型一个 API Key 即可接入。工作台已内置 GrooRoute 预设（Protocol 与 Base URL 预置），无需手动配置接口地址：
+
+1. **[注册 GrooRoute 获取 API Key](https://grooroute.com/sign-up?aff=2OTo)**
+2. 打开工作台「设置 → Providers → GrooRoute」，把 API Key 填入保存
+3. 点击「拉取模型」实时获取最新可用模型，勾选要启用的模型
+4. 在「Models」里按用途（文本/图片/视频/配音）选择模型，即可开始体验创作工作台
+
 ### LLM 语言模型
 
 #### NVIDIA NIM（70+ 模型）
@@ -236,6 +244,7 @@ src/
 | SiliconFlow | DeepSeek-V3, Qwen, Llama | 国内高速访问 |
 | DeepSeek | DeepSeek Chat, DeepSeek Reasoner | 性价比高 |
 | OpenRouter | 300+模型聚合，含免费模型 | 一个Key访问所有模型 |
+| [GrooRoute](https://grooroute.com/) | OpenAI 兼容聚合（文本/图片等，填 Key 后实时拉取最新模型） | [注册获取 API Key](https://grooroute.com/sign-up?aff=2OTo) 后填入设置页体验工作台 |
 | 自定义 | 任何 OpenAI 兼容接口 | 中转站/私有部署 |
 
 ### 图片生成
