@@ -20,12 +20,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth-helpers'
 import { userIdContext, aiClient } from '@/lib/ai-config'
 import { db } from '@/lib/db'
+import { parsePropBible, isPropBibleEmpty, bibleSummary } from '@/lib/asset-bible'
 
 interface ExtractedAsset {
   name: string
   desc: string
   prompt: string
   type: 'role' | 'scene' | 'tool'
+  bible?: Record<string, unknown> | string
 }
 
 interface AssetExtractionResult {
@@ -87,8 +89,10 @@ export async function POST(request: NextRequest) {
   "name": "资产名称",
   "desc": "30-80字视觉化描述",
   "prompt": "英文图片生成提示词",
-  "type": "role" | "scene" | "tool"
+  "type": "role" | "scene" | "tool",
+  "bible": { "type": "类型/形制", "materials": "材质", "scale": "尺寸感", "palette": "颜色", "eraWear": "年代磨损", "signatureDetails": "标志细节", "taboos": "禁忌" }
 }
+道具（type=tool）必须填 bible 全部字段，具体可视化、下游逐字引用；角色/场景可不填 bible。
 
 只返回 JSON，不要其他文字。格式：
 {"newAssets": [{"name":"...","desc":"...","prompt":"...","type":"role"}, ...]}`
@@ -154,12 +158,15 @@ export async function POST(request: NextRequest) {
       } else if (asset.type === 'tool') {
         const exists = existingProps.find((p) => p.name === asset.name)
         if (!exists) {
-          await db.prop.create({
+          const bible = asset.bible !== undefined ? parsePropBible(asset.bible) : null
+          const hasBible = !!bible && !isPropBibleEmpty(bible)
+          await (db.prop.create as any)({
             data: {
               dramaId: episode.dramaId,
               name: asset.name,
-              description: asset.desc,
+              description: asset.desc || (hasBible ? bibleSummary(bible) : ''),
               imagePrompt: asset.prompt,
+              ...(hasBible ? { bible: JSON.stringify(bible), bibleVersion: 1 } : {}),
             },
           })
           created.props++

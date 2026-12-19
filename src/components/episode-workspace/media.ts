@@ -1,4 +1,5 @@
 import { requestImageCostConfirm } from '@/components/image-cost-confirm'
+import { batchReferenceLockNotice } from '@/lib/reference-lock'
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAppStore, type EpisodeDetail, type Character, type Scene, type Prop, type Storyboard, type LockedConfig, type Episode } from '@/lib/store'
 import { api } from '@/lib/api'
@@ -150,7 +151,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有角色都已有图片' })
         return
       }
-      if (!(await requestImageCostConfirm(charsPending.length, '批量生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      if (!(await requestImageCostConfirm(charsPending.length, '批量生成角色主图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: batchReferenceLockNotice(charsPending) }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: charsPending.length, message: '生成角色图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -209,7 +210,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
         toast({ title: onlyIds ? '失败项已全部生成成功' : '所有场景都已有图片' })
         return
       }
-      if (!(await requestImageCostConfirm(scenesPending.length, '批量生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined }))) return
+      if (!(await requestImageCostConfirm(scenesPending.length, '批量生成场景图', { episodeId: selectedEpisodeId ?? undefined, dramaId: selectedDramaId ?? undefined, referenceNotice: batchReferenceLockNotice(scenesPending) }))) return
       const controller = new AbortController()
       batchAbortRef.current = controller
       setBatchProgress({ current: 0, total: scenesPending.length, message: '生成场景图片中...', failed: 0, onCancel: () => controller.abort() })
@@ -320,7 +321,7 @@ export function createMediaHandlers(ctx: WorkspaceContext) {
       setUploadingField(fieldKey)
       try {
         await api.upload.file(file, options)
-        toast({ title: '上传成功' })
+        toast({ title: options.fieldType === 'lockedReferenceImage' ? '参考图已上传并锁定' : '上传成功', description: options.fieldType === 'lockedReferenceImage' ? '后续生成将以它作参考输入，仍按生成张数计费' : undefined })
         await fetchEpisode()
       } catch (err) {
         toast({ title: '上传失败', description: String(err), variant: 'destructive' })

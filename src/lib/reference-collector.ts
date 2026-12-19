@@ -7,6 +7,7 @@
 // ============================================================
 
 import { db } from '@/lib/db'
+import { parseCharacterBible, parseSceneBible, parsePropBible } from '@/lib/asset-bible'
 
 export interface CollectedReferences {
   characterImages: Array<{
@@ -17,13 +18,19 @@ export interface CollectedReferences {
     description: string
     visualFingerprint?: string  // JSON string of extracted visual features
     styleLock?: boolean         // Whether this character has style lock enabled
+    bibleVersion?: number       // Character bible version at collection time (stale check)
+    anchorText?: string
   }>
   sceneImages: Array<{
+    id?: string
     location: string
     imageUrl: string
     description: string
     styleLock?: boolean         // Whether this scene has style lock enabled
+    bibleVersion?: number       // Scene bible version at collection time (stale check)
+    anchorText?: string
   }>
+  propImages: Array<{ id?: string; name: string; imageUrl: string; description: string; styleLock?: boolean; bibleVersion?: number; anchorText?: string }>
   allImageUrls: string[]
   warnings?: string[]
 }
@@ -60,7 +67,7 @@ export async function collectStoryboardReferences(
     where: { id: episodeId },
     select: { dramaId: true },
   })
-  if (!episode) return { characterImages: [], sceneImages: [], allImageUrls: [] }
+  if (!episode) return { characterImages: [], sceneImages: [], propImages: [], allImageUrls: [] }
 
   const dramaId = episode.dramaId
 
@@ -78,12 +85,13 @@ export async function collectStoryboardReferences(
       const primaryAppearance = char.appearances[0]
       const refUrl = char.styleLock && char.lockedReferenceImage
         ? char.lockedReferenceImage
-        : (primaryAppearance?.imageUrl || char.imageUrl)
+        : (char.sheetImageUrl || primaryAppearance?.imageUrl || char.imageUrl)
       if (refUrl) characterImages.push({
         id: char.id, name: char.name, imageUrl: refUrl, anchorImageUrl: refUrl,
         description: primaryAppearance?.description || char.appearance,
         visualFingerprint: char.visualFingerprint || undefined,
         styleLock: char.styleLock || undefined,
+        bibleVersion: ((char as any).bibleVersion as number) || 0,
       })
     }
   }
@@ -101,7 +109,7 @@ export async function collectStoryboardReferences(
       // Use locked reference image when style lock is enabled
       const refUrl = char.styleLock && char.lockedReferenceImage
         ? char.lockedReferenceImage
-        : (primaryAppearance?.imageUrl || char.imageUrl)
+        : (char.sheetImageUrl || primaryAppearance?.imageUrl || char.imageUrl)
 
       if (refUrl) {
         characterImages.push({
@@ -112,6 +120,7 @@ export async function collectStoryboardReferences(
           description: primaryAppearance?.description || char.appearance,
           visualFingerprint: char.visualFingerprint || undefined,
           styleLock: char.styleLock || undefined,
+        bibleVersion: ((char as any).bibleVersion as number) || 0,
         })
       }
     }
@@ -129,7 +138,7 @@ export async function collectStoryboardReferences(
       // Use locked reference image when style lock is enabled
       const refUrl = char.styleLock && char.lockedReferenceImage
         ? char.lockedReferenceImage
-        : (primaryAppearance?.imageUrl || char.imageUrl)
+        : (char.sheetImageUrl || primaryAppearance?.imageUrl || char.imageUrl)
 
       if (refUrl) {
         characterImages.push({
@@ -140,6 +149,7 @@ export async function collectStoryboardReferences(
           description: primaryAppearance?.description || char.appearance,
           visualFingerprint: char.visualFingerprint || undefined,
           styleLock: char.styleLock || undefined,
+        bibleVersion: ((char as any).bibleVersion as number) || 0,
         })
       }
     }
@@ -163,10 +173,12 @@ export async function collectStoryboardReferences(
 
       if (refUrl) {
         sceneImages.push({
+          id: scene.id,
           location: scene.location,
           imageUrl: refUrl,
           description: selectedImage?.description || scene.description,
           styleLock: scene.styleLock || undefined,
+          bibleVersion: ((scene as any).bibleVersion as number) || 0,
         })
       }
     }
@@ -183,8 +195,43 @@ export async function collectStoryboardReferences(
     ? []
     : ['No character anchor image is available for this storyboard frame.']
 
-  return { characterImages, sceneImages, allImageUrls: orderedImages, warnings }
+  return { characterImages, sceneImages, propImages: [], allImageUrls: orderedImages, warnings }
 }
+
+const bibleAnchor = (record: Record<string, any>, fields: string[]) => fields.map((key) => record[key]).filter(Boolean).join('；')
+
+/** Collect exactly the assets explicitly cited by one or more storyboard shots. */
+export async function collectCitedStoryboardReferences(input: { dramaId: string; characterIds: string[]; sceneId?: string | null; sceneIds?: string[]; propIds: string[] }): Promise<CollectedReferences> {
+  const characterImages: CollectedReferences['characterImages'] = []
+  const sceneImages: CollectedReferences['sceneImages'] = []
+  const propImages: CollectedReferences['propImages'] = []
+  if (input.characterIds.length) {
+    const rows = await db.character.findMany({ where: { dramaId: input.dramaId, id: { in: input.characterIds } }, include: { appearances: { where: { appearanceIndex: 0 }, take: 1 } } })
+    for (const c of rows) { const a = c.appearances?.[0]; const b = parseCharacterBible(c.bible); const text = bibleAnchor(b, ['identity','face','hair','body','wardrobe','materials','palette','performance','anchorWords','taboos']); const url = (c.styleLock && c.lockedReferenceImage) || c.sheetImageUrl || a?.imageUrl || c.imageUrl || ''; characterImages.push({ id:c.id,name:c.name,imageUrl:url,anchorImageUrl:url,description:text || a?.description || c.appearance || '',anchorText:text || a?.description || c.appearance || '',styleLock:c.styleLock,bibleVersion:c.bibleVersion || 0 }) }
+  }
+  const sceneIds = Array.from(new Set([...(input.sceneIds ?? []), ...(input.sceneId ? [input.sceneId] : [])])); if (sceneIds.length) { const rows = await db.scene.findMany({ where: { dramaId: input.dramaId, id: { in: sceneIds } }, include: { images: { where: { isSelected: true }, take: 1 } } }); for (const s of rows) { const b=parseSceneBible(s.bible); const text=bibleAnchor(b,['space','setDressing','materials','timeLight','colorTemp','mood','lens','taboos']); const url=(s.styleLock && s.lockedReferenceImage) || s.imageUrl || s.images?.[0]?.imageUrl || ''; sceneImages.push({id:s.id,location:s.location,imageUrl:url,description:text || s.description || '',anchorText:text || s.description || '',styleLock:s.styleLock,bibleVersion:s.bibleVersion || 0}) } }
+  if (input.propIds.length) { const rows=await db.prop.findMany({where:{dramaId:input.dramaId,id:{in:input.propIds}}}); for (const row of rows) { const p=row as any; const b=parsePropBible(p.bible); const text=bibleAnchor(b,['type','materials','scale','palette','eraWear','signatureDetails','taboos']); const url=(p.styleLock && p.lockedReferenceImage) || p.sheetImageUrl || p.imageUrl || ''; propImages.push({id:p.id,name:p.name,imageUrl:url,description:text || p.description || '',anchorText:text || p.description || '',styleLock:p.styleLock,bibleVersion:p.bibleVersion || 0}) } }
+  const byCitation = <T extends { id?: string }>(items: T[], ids: string[]) => items.sort((a, b) => ids.indexOf(a.id ?? '') - ids.indexOf(b.id ?? ''))
+  byCitation(characterImages, input.characterIds); byCitation(sceneImages, sceneIds); byCitation(propImages, input.propIds)
+  const allImageUrls=orderReferenceImages(characterImages.map(x=>x.imageUrl),[...sceneImages,...propImages].map(x=>x.imageUrl))
+  return {characterImages,sceneImages,propImages,allImageUrls}
+}
+
+/** 圣经版本引用快照：生成时写入 Storyboard.assetRefs（扁平 {资产id: bibleVersion}，
+ * 与 @/lib/asset-bible 的 parseAssetRefs/isAssetStale 形态一致）。 */
+export function buildAssetRefs(references: CollectedReferences): Record<string, number> {
+  const refs: Record<string, number> = {}
+  for (const c of references.characterImages) {
+    if (c.id) refs[c.id] = c.bibleVersion ?? 0
+  }
+  for (const sc of references.sceneImages) {
+    if (sc.id) refs[sc.id] = sc.bibleVersion ?? 0
+  }
+  for (const p of references.propImages ?? []) if (p.id) refs[p.id] = p.bibleVersion ?? 0
+  return refs
+}
+
+export { isAssetStale } from '@/lib/asset-bible'
 
 /**
  * Build an enhanced prompt that includes character/scene descriptions
@@ -215,6 +262,7 @@ export function buildEnhancedPrompt(
       .join('; ')
     parts.push(`Scene: [${sceneDescs}]`)
   }
+  if ((references.propImages ?? []).length) parts.push(`Props: [${(references.propImages ?? []).map((p) => `${p.name} (${p.anchorText || p.description})`).join('; ')}]`)
 
   if (parts.length === 0) return basePrompt
 
@@ -303,9 +351,10 @@ export function buildConsistencyPrompt(
   const sceneLines = references.sceneImages.map((scene) =>
     `- ${scene.location}: ${scene.description || 'preserve the selected scene reference'}`
   )
+  const propLines = (references.propImages ?? []).map((p) => `- 道具 ${p.name}: ${p.anchorText || p.description}`).filter((x) => !x.endsWith(': '))
   const prefix = buildStoryboardConsistencyPrompt({
     characterAnchors: anchorLines,
-    scene: [dramaStyle?.trim() ? `STYLE: ${dramaStyle.trim()}` : '', ...sceneLines].filter(Boolean).join('\n'),
+    scene: [dramaStyle?.trim() ? `STYLE: ${dramaStyle.trim()}` : '', ...sceneLines, ...propLines].filter(Boolean).join('\n'),
     action: basePrompt,
     camera: '',
   })

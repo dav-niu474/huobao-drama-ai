@@ -3,6 +3,8 @@ import { db } from '@/lib/db'
 import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { saveMediaFile } from '@/lib/file-storage'
+import { buildImagePrompt, checkGeneratedImageQuality, getImageNegativePrompt, getImageParameters, type ImageQuality } from '@/lib/image-generation'
+import { lockedReferenceImageOf, mergeReferenceImages } from '@/lib/reference-lock'
 
 // POST /api/ai/generate-character-image - AI Generate Character Portrait
 // Returns a data URL (data:image/png;base64,...) for Vercel compatibility
@@ -14,9 +16,11 @@ export async function POST(request: NextRequest) {
     const auth = await requireAuth()
     if (auth.error) return auth.error
     return await userIdContext.run(auth.userId, async () => {
-    const { characterId, style, referenceImages, referenceImageUrls, useCastReferences } = await request.json() as {
+    const { characterId, style, prompt, quality: requestedQuality, referenceImages, referenceImageUrls, useCastReferences, purpose: requestedPurpose } = await request.json() as {
       characterId: string
       style?: string
+      prompt?: string
+      quality?: ImageQuality
       referenceImages?: string[]
       // URLs of OTHER characters' images (cast references) — used as
       // additional references for cross-character visual consistency.
@@ -24,7 +28,10 @@ export async function POST(request: NextRequest) {
       // When true, auto-fetch primary images of OTHER characters in the
       // same drama and append them to the reference list.
       useCastReferences?: boolean
+      purpose?: string
     }
+    const isHdHeadshot = requestedPurpose === 'hd_headshot'
+    const quality: ImageQuality = requestedQuality === 'high' ? 'high' : 'standard'
 
     if (!characterId) {
       return NextResponse.json(
@@ -42,6 +49,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Character not found' }, { status: 404 })
     }
     generationContext.enterWith({ dramaId: character.dramaId })
+    // 高清头像以设定图为唯一参考，保证同一张脸
+    const sheetReference = isHdHeadshot ? (character as any).sheetImageUrl : null
 
     // Build description from character appearance
     const appearanceDesc =
@@ -104,10 +113,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Filter out invalid/empty URLs (accept data:, http, and file storage paths)
-    const finalReferenceImages = collectedReferenceImages.filter(
-      (url) => url && url.trim() && (url.startsWith('data:') || url.startsWith('http') || url.startsWith('/api/files/'))
-    )
+    // 本人已锁定参考图作生成输入且优先；高清头像以设定图为锚、锁定参考图为辅，
+    // 无设定图时锁定参考图兜底（此前两者都会被丢掉，只剩调用方临时参考图）。
+    const lockedReference = lockedReferenceImageOf(character)
+    const finalReferenceImages = isHdHeadshot
+      ? mergeReferenceImages(sheetReference, lockedReference)
+      : mergeReferenceImages(lockedReference, collectedReferenceImages)
 
     // Generate character portrait — use generateImage directly if referenceImages are provided,
     // otherwise use the convenience method
@@ -115,53 +126,17 @@ export async function POST(request: NextRequest) {
     let imagePrompt: string
 
     try {
-      if (finalReferenceImages.length > 0) {
-        // Build portrait prompt manually to pass referenceImages
-        const styleTag = style || character.role || 'cinematic'
-        imagePrompt = [
-          `Professional cinematic character portrait, ${styleTag} aesthetic,`,
-          character.name ? `${character.name} —` : '',
-          appearanceDesc,
-          character.personality ? `expressing ${character.personality} personality,` : '',
-          'dramatic Rembrandt lighting with rim light accent,',
-          'rule of thirds composition, centered framing,',
-          'shot on ARRI ALEXA 65, f/1.4 aperture, shallow depth of field,',
-          'ultra-high detail skin texture, 8K resolution, film grain texture,',
-          'character concept art, consistent art style',
-        ]
-          .filter(Boolean)
-          .join(' ')
-
-        const negativePrompt =
-          'blurry, low quality, distorted face, extra limbs, deformed, watermark, text, signature, cartoon, anime'
-
+      {
+        const styleTag = style || 'cinematic'
+        imagePrompt = buildImagePrompt({ purpose: 'character_portrait', subject: character.name, description: `${appearanceDesc}. ${character.personality ? `Personality: ${character.personality}.` : ''}`, style: styleTag, anchors: { face: appearanceDesc, clothing: appearanceDesc }, editablePrompt: prompt?.trim() || undefined })
+        const negativePrompt = getImageNegativePrompt('character_portrait')
+        const parameters = getImageParameters('character_portrait', quality)
         base64Image = await aiClient.generateImage(imagePrompt, negativePrompt, {
-          width: 1024,
-          height: 1024,
-          referenceImages: finalReferenceImages,
+          width: parameters.width,
+          height: parameters.height,
+          quality: parameters.quality,
+          referenceImages: finalReferenceImages.length ? finalReferenceImages : undefined,
         })
-      } else {
-        // Use the convenience method
-        imagePrompt = [
-          `Professional cinematic character portrait, ${style || character.role || 'cinematic'} aesthetic,`,
-          character.name ? `${character.name} —` : '',
-          appearanceDesc,
-          character.personality ? `expressing ${character.personality} personality,` : '',
-          'dramatic Rembrandt lighting with rim light accent,',
-          'rule of thirds composition, centered framing,',
-          'shot on ARRI ALEXA 65, f/1.4 aperture, shallow depth of field,',
-          'ultra-high detail skin texture, 8K resolution, film grain texture,',
-          'character concept art, consistent art style',
-        ]
-          .filter(Boolean)
-          .join(' ')
-
-        base64Image = await aiClient.generateCharacterPortrait(
-          description,
-          style || character.role,
-          character.name,
-          character.personality
-        )
       }
     } catch (error: unknown) {
       // Handle async task — return taskId for client-side polling
@@ -179,6 +154,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Save image to file storage instead of base64 data URL
+    const imageParameters = getImageParameters('character_portrait', quality)
+    const qualityCheck = checkGeneratedImageQuality(base64Image, { targetRatio: imageParameters.width / imageParameters.height })
     const saveResult = await saveMediaFile(base64Image, {
       mimeType: 'image/png',
       category: 'characters',
@@ -189,7 +166,7 @@ export async function POST(request: NextRequest) {
 
     // Use AI Vision to extract a text description from the generated image
     let visionDescription = ''
-    try {
+    if (!isHdHeadshot) try {
       visionDescription = await aiClient.chat(
         '请描述这个角色形象的外貌特征，包括发型、发色、肤色、五官、服装、配饰等细节。用简洁的中文描述，不超过200字。',
         '你是一个专业的角色设计描述专家，擅长从图片中提取角色的外观特征描述。',
@@ -200,10 +177,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Save imageUrl to character record
-    const updatedCharacter = await db.character.update({
-      where: { id: characterId },
-      data: { imageUrl, imagePrompt },
-    })
+    const updatedCharacter = isHdHeadshot && (character as any).sheetImageUrl
+      ? character
+      : await db.character.update({ where: { id: characterId }, data: { imageUrl, imagePrompt } })
 
     // Create or update CharacterAppearance record
     // Check if primary appearance already exists
@@ -243,6 +219,22 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    await (db as any).characterImageVersion.updateMany({
+      where: { characterId, purpose: isHdHeadshot ? 'hd_headshot' : 'portrait', isSelected: true },
+      data: { isSelected: false },
+    })
+    await (db as any).characterImageVersion.create({
+      data: {
+        characterId,
+        purpose: isHdHeadshot ? 'hd_headshot' : 'portrait',
+        imageUrl,
+        prompt: imagePrompt,
+        size: `${imageParameters.width}x${imageParameters.height}`,
+        referenceImages: JSON.stringify(finalReferenceImages),
+        isSelected: true,
+      },
+    })
+
     return NextResponse.json({
       character: updatedCharacter,
       imageUrl,
@@ -252,6 +244,8 @@ export async function POST(request: NextRequest) {
       },
       visionDescription,
       referenceCount: finalReferenceImages.length,
+      usedLockedReference: Boolean(lockedReference && finalReferenceImages.includes(lockedReference)),
+      qualityWarnings: qualityCheck.warnings,
     })
     })
   } catch (error) {

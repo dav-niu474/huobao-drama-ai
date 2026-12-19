@@ -450,6 +450,7 @@ const BASE_MIGRATIONS: { table: string; sql: string }[] = [
 // Incremental tables (added in later versions)
 // All required tables and their CREATE TABLE SQL
 const MIGRATIONS: { table: string; sql: string }[] = [
+  { table: 'Character_sheetImageUrl', sql: 'ALTER TABLE "Character" ADD COLUMN IF NOT EXISTS "sheetImageUrl" TEXT;' },
   // ---- Series (must be created BEFORE Drama.seriesId FK) ----
   {
     table: 'Series',
@@ -843,12 +844,40 @@ const MIGRATIONS: { table: string; sql: string }[] = [
     table: 'GenerationCost_userId_idx',
     sql: `CREATE INDEX IF NOT EXISTS "GenerationCost_userId_idx" ON "GenerationCost"("userId");`,
   },
+
+  // ---- Character image candidate/history versions ----
+  {
+    table: 'CharacterImageVersion',
+    sql: `CREATE TABLE IF NOT EXISTS "CharacterImageVersion" (
+      "id" TEXT NOT NULL,
+      "characterId" TEXT NOT NULL,
+      "purpose" TEXT NOT NULL DEFAULT 'portrait',
+      "imageUrl" TEXT NOT NULL,
+      "prompt" TEXT,
+      "size" TEXT,
+      "referenceImages" TEXT,
+      "generationGroup" TEXT,
+      "candidateIndex" INTEGER NOT NULL DEFAULT 0,
+      "isSelected" BOOLEAN NOT NULL DEFAULT false,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "CharacterImageVersion_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "CharacterImageVersion_characterId_fkey" FOREIGN KEY ("characterId") REFERENCES "Character"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    );`,
+  },
+  {
+    table: 'CharacterImageVersion_characterId_createdAt_idx',
+    sql: `CREATE INDEX IF NOT EXISTS "CharacterImageVersion_characterId_createdAt_idx" ON "CharacterImageVersion"("characterId", "createdAt");`,
+  },
+  {
+    table: 'CharacterImageVersion_generationGroup_idx',
+    sql: `CREATE INDEX IF NOT EXISTS "CharacterImageVersion_generationGroup_idx" ON "CharacterImageVersion"("generationGroup");`,
+  },
 ]
 
 // Required tables (from Prisma schema)
 const REQUIRED_TABLES = [
   'User', 'Drama', 'Episode', 'Character', 'Scene', 'Storyboard',
-  'CharacterAppearance', 'SceneImage', 'ImageGeneration', 'AiProvider',
+  'CharacterAppearance', 'CharacterImageVersion', 'SceneImage', 'ImageGeneration', 'AiProvider',
   'UserProvider', 'AgentConfig', 'VideoGeneration', 'Prop',
   'GenerationCost', 'Asset', 'Novel', 'VideoMerge',
   // New tables that should exist after migration

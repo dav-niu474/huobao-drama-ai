@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { parsePropBible, isPropBibleEmpty, bibleSummary } from '@/lib/asset-bible'
 
 export async function GET(
   _request: NextRequest,
@@ -33,7 +34,7 @@ export async function POST(
   try {
     const { id } = await params
     const body = await request.json()
-    const { name, category, description, imagePrompt } = body
+    const { name, category, description, imagePrompt, bible, lockedReferenceImage, styleLock } = body
 
     if (!name) {
       return NextResponse.json({ error: '道具名称不能为空' }, { status: 400 })
@@ -51,13 +52,19 @@ export async function POST(
       )
     }
 
-    const prop = await db.prop.create({
+    const parsedBible = bible && typeof bible === 'object' ? parsePropBible(bible) : null
+    const hasBible = !!parsedBible && !isPropBibleEmpty(parsedBible)
+    const summary = hasBible ? bibleSummary(parsedBible) : ''
+    const prop = await (db.prop.create as any)({
       data: {
         dramaId: id,
         name,
         category: category || 'other',
-        description: description || '',
+        description: description || summary || '',
         imagePrompt: imagePrompt || null,
+        ...(hasBible ? { bible: JSON.stringify(parsedBible), bibleVersion: 1 } : {}),
+        ...(lockedReferenceImage !== undefined ? { lockedReferenceImage } : {}),
+        ...(styleLock !== undefined ? { styleLock } : {}),
       },
     })
 

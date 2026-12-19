@@ -53,6 +53,7 @@ model Drama {
   userId              String? // nullable for backward compat
   defaultLockedConfig String   @default("null") // JSON: { llm?: string, image?: string, video?: string, tts?: string } — "null" = no default lock
   styleTemplate       String   @default("") // Persistent style prefix for all generations (e.g., "cinematic, warm tones")
+  colorScript         String   @default("{}") // JSON: ColorScript {primary,secondary,accent,notes} — 全剧色彩脚本
   novelSource         String? // Novel file path or reference
   novelParsed         Boolean  @default(false) // Whether novel has been parsed
   artStyle            String? // Selected art style key (e.g., "realpeople_ancient_chinese")
@@ -130,6 +131,9 @@ model Character {
   voiceId     String?
   imagePrompt String?
   imageUrl    String?
+  sheetImageUrl String?
+  bible         String   @default("{}") // JSON: CharacterBible 角色圣经（锚点字段）
+  bibleVersion  Int      @default(0) // 圣经版本号，下游引用记录此版本判 stale
   frontImageUrl String?
   sideImageUrl  String?
   backImageUrl  String?
@@ -146,6 +150,7 @@ model Character {
 
   drama       Drama                 @relation(fields: [dramaId], references: [id], onDelete: Cascade)
   appearances CharacterAppearance[]
+  imageVersions CharacterImageVersion[]
   asset       Asset?                @relation(fields: [assetId], references: [id], onDelete: SetNull)
 
   @@index([dramaId, createdAt])
@@ -161,6 +166,8 @@ model Scene {
   description String   @default("")
   prompt      String   @default("")
   imageUrl    String?
+  bible         String   @default("{}") // JSON: SceneBible 场景圣经（锚点字段）
+  bibleVersion  Int      @default(0) // 圣经版本号，下游引用记录此版本判 stale
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -204,6 +211,10 @@ model Storyboard {
   bgmPrompt       String?
   soundEffect     String?
   referenceImages String? // JSON array of reference image URLs
+  characterIds    String   @default("[]") // JSON array: 本镜引用的角色 id（用户在分镜点选）
+  sceneId         String? // 本镜引用的场景 id（单选，可空）
+  propIds         String   @default("[]") // JSON array: 本镜引用的道具 id（用户在分镜点选）
+  assetRefs       String   @default("{}") // JSON: 生成时引用的角色/场景圣经版本 {characters:{id:version},scenes:{id:version}}
   status          String   @default("pending")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -232,6 +243,26 @@ model CharacterAppearance {
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
   @@unique([characterId, appearanceIndex])
+}
+
+// ============ Character Image History ============
+model CharacterImageVersion {
+  id               String   @id @default(cuid())
+  characterId      String
+  purpose          String   @default("portrait") // portrait | character_sheet | turnaround
+  imageUrl         String
+  prompt           String?
+  size             String?
+  referenceImages  String? // JSON array of source image URLs
+  generationGroup  String? // Groups candidates from one request
+  candidateIndex   Int      @default(0)
+  isSelected       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId, createdAt])
+  @@index([generationGroup])
 }
 
 // ============ Scene Image (NEW - 核心资产沉淀) ============
@@ -388,6 +419,11 @@ model Prop {
   description String   @default("")
   imagePrompt String? // AI绘图英文提示词
   imageUrl    String? // 道具图片
+  bible       String   @default("{}") // JSON: PropBible 道具圣经（锚点字段）
+  bibleVersion Int     @default(0) // 道具圣经版本，变化时递增
+  sheetImageUrl String? // 道具设定图（正/侧/背+细节）
+  lockedReferenceImage String? // 锁定参考图
+  styleLock   Boolean  @default(false) // 锁定视觉风格
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

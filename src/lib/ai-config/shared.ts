@@ -77,9 +77,15 @@ export async function fetchReferenceImagesAsBase64(
           results.push({ base64: match[2], mimeType: match[1] })
         }
       } else {
-        // HTTP URL or /api/files/ path — fetch and convert
+        // Internal media: read straight from DB/local storage (no HTTP hop —
+        // NEXT_PUBLIC_APP_URL is unset on Vercel, localhost would always fail)
+        if (url.startsWith('/api/files/')) {
+          const { readMediaFile } = await import('@/lib/file-storage')
+          const buffer = await readMediaFile(url)
+          if (buffer) { results.push({ base64: buffer.toString('base64'), mimeType: url.endsWith('.jpg')||url.endsWith('.jpeg') ? 'image/jpeg' : 'image/png' }); continue }
+        }
         const fetchUrl = url.startsWith('/api/files/')
-          ? `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}${url}`
+          ? `${process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000')}${url}`
           : url
         const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(10000) })
         if (!res.ok) continue

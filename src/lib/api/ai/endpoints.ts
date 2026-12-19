@@ -56,27 +56,55 @@ export const aiEndpoints = {
       ),
 
     generateCharacterSheet: (characterId: string, style?: string, referenceImages?: string[]) =>
-      request<{ sheet: any; portrait: any }>('/api/ai/generate-character-sheet', {
+      request<{ sheet: any; sheetImageUrl: string; candidates: Array<{ candidateIndex: number; imageUrl: string; selected: boolean }> }>('/api/ai/generate-character-sheet', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ characterId, style, referenceImages }),
       }),
 
-    generateImage: (prompt: string, size?: string, episodeId?: string, dialogueChar?: string, sceneLocation?: string) =>
+    generateImage: (prompt: string, size?: string, episodeId?: string, dialogueChar?: string, sceneLocation?: string, storyboardId?: string) =>
       request<{ imageUrl: string; prompt: string }>('/api/ai/generate-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, size, episodeId, dialogueChar, sceneLocation }),
+        body: JSON.stringify({ prompt, size, episodeId, dialogueChar, sceneLocation, storyboardId }),
       }),
 
-    generateCharacterImage: (characterId: string, style?: string) =>
+    generateCharacterImage: (characterId: string, style?: string, prompt?: string, quality?: 'standard' | 'high') =>
       request<{ character: Character; imageUrl: string }>(
         '/api/ai/generate-character-image',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ characterId, style }),
+          body: JSON.stringify({ characterId, style, prompt, quality }),
         }
+      ),
+
+    generateCharacterCandidates: (characterId: string, count = 1, style?: string, prompt?: string, quality?: 'standard' | 'high') =>
+      request<{
+        status: 'completed' | 'processing'
+        generationGroup: string
+        characterId: string
+        count: number
+        prompt: string
+        size: string
+        candidates: Array<{ candidateIndex: number; imageUrl: string; selected: boolean }>
+        tasks: Array<{ candidateIndex: number; taskId: string; generationId: string }>
+        failures: Array<{ candidateIndex: number; error: string }>
+      }>('/api/ai/generate-character-candidates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ characterId, count, style, prompt, quality }),
+      }),
+
+    characterImageVersions: (characterId: string) =>
+      request<{ versions: Array<{ id: string; purpose: string; imageUrl: string; previewUrl: string; size: string | null; width: number | null; height: number | null; prompt: string | null; referenceImages: string[]; generationGroup: string | null; candidateIndex: number; isSelected: boolean; createdAt: string }> }>(
+        `/api/characters/${characterId}/image-versions`
+      ),
+
+    selectCharacterImageVersion: (characterId: string, versionId: string) =>
+      request<{ version: { id: string; imageUrl: string; isSelected: boolean }; character: Character }>(
+        `/api/characters/${characterId}/image-versions`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ versionId }) }
       ),
 
     generateVideo: (
@@ -90,11 +118,11 @@ export const aiEndpoints = {
         body: JSON.stringify({ storyboardId, prompt, firstFrameUrl }),
       }),
 
-    generateSceneImage: (sceneId: string, style?: string) =>
+    generateSceneImage: (sceneId: string, style?: string, prompt?: string, quality?: 'standard' | 'high') =>
       request<{ scene: Scene; imageUrl: string }>('/api/ai/generate-scene-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sceneId, style }),
+        body: JSON.stringify({ sceneId, style, prompt, quality }),
       }),
 
     // SSE stream for extract with progress
@@ -301,7 +329,7 @@ export const aiEndpoints = {
     unlockCharacterStyle: (characterId: string) =>
       request<{
         success: boolean
-        character: { id: string; name: string; styleLock: boolean }
+        character: { id: string; name: string; styleLock: boolean; lockedReferenceImage: string | null }
       }>('/api/ai/lock-character-style', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
@@ -323,7 +351,7 @@ export const aiEndpoints = {
     unlockSceneStyle: (sceneId: string) =>
       request<{
         success: boolean
-        scene: { id: string; location: string; styleLock: boolean }
+        scene: { id: string; location: string; styleLock: boolean; lockedReferenceImage: string | null }
       }>('/api/ai/lock-scene-style', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },

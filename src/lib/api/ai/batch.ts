@@ -18,15 +18,15 @@ export const batchGenerateImages = async (
         try {
           let result: { imageUrl?: string }
           if (assetType === 'character') {
-            const res = await request<{ character: Character; imageUrl: string }>(
-              '/api/ai/generate-character-image',
+            const res = await request<{ sheetImageUrl: string }>(
+              '/api/ai/generate-character-sheet',
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ characterId: assetId, style }),
               }
             )
-            result = { imageUrl: res.imageUrl }
+            result = { imageUrl: res.sheetImageUrl }
           } else if (assetType === 'scene') {
             const res = await request<{ scene: Scene; imageUrl: string }>(
               '/api/ai/generate-scene-image',

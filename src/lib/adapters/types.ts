@@ -28,7 +28,14 @@ export interface ImageProviderAdapter {
       negativePrompt?: string
       referenceImages?: string[]
       referenceImagesData?: ReferenceImageData[]
+      quality?: 'standard' | 'high'
     }
+  ): ProviderRequest
+
+  /** Optional image-to-image endpoint for providers that accept uploaded references. */
+  buildEditRequest?(
+    config: { baseUrl: string; apiKey: string; model: string },
+    params: { prompt: string; size?: string; referenceImagesData: ReferenceImageData[] }
   ): ProviderRequest
 
   parseGenerateResponse(result: unknown): {

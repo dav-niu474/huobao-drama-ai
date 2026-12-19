@@ -13,10 +13,13 @@ const { mocks, character } = vi.hoisted(() => ({
     appearanceFindFirst: vi.fn(),
     appearanceCreate: vi.fn(),
     appearanceUpdate: vi.fn(),
+    imageVersionUpdateMany: vi.fn(),
+    imageVersionCreate: vi.fn(),
   },
   character: {
     id: 'character-1', dramaId: 'drama-1', name: 'Lin', gender: 'female',
     appearance: 'short black hair', personality: 'calm', role: 'lead',
+    styleLock: true, lockedReferenceImage: '/api/files/locked-ref.png', sheetImageUrl: null,
   },
 }))
 
@@ -30,6 +33,7 @@ vi.mock('@/lib/db', () => ({
   db: {
     character: { findUnique: mocks.characterFindUnique, update: mocks.characterUpdate },
     characterAppearance: { findFirst: mocks.appearanceFindFirst, create: mocks.appearanceCreate, update: mocks.appearanceUpdate },
+    characterImageVersion: { updateMany: mocks.imageVersionUpdateMany, create: mocks.imageVersionCreate },
   },
 }))
 vi.mock('@/lib/file-storage', () => ({ saveMediaFile: mocks.saveMediaFile }))
@@ -48,6 +52,8 @@ describe('generate-character-image route', () => {
     mocks.characterFindUnique.mockResolvedValue(character)
     mocks.characterUpdate.mockResolvedValue({ ...character, imageUrl: '/api/files/generated.png' })
     mocks.appearanceFindFirst.mockResolvedValue(null)
+    mocks.imageVersionUpdateMany.mockResolvedValue({ count: 0 })
+    mocks.imageVersionCreate.mockResolvedValue({ id: 'version-1' })
     mocks.appearanceCreate.mockResolvedValue({
       id: 'appearance-1', characterId: 'character-1', imageUrl: '/api/files/generated.png',
       imageUrls: JSON.stringify(['/api/files/generated.png']),
@@ -80,6 +86,12 @@ describe('generate-character-image route', () => {
     expect(mocks.saveMediaFile).toHaveBeenCalledWith('mock-b64-payload', expect.objectContaining({
       mimeType: 'image/png', category: 'characters', dramaId: 'drama-1',
     }))
-    expect((await response.json()).imageUrl).toBe('/api/files/generated.png')
+    // 已锁定参考图作生成输入且排在调用方临时参考图之前
+    expect(mocks.generateImage).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({
+      referenceImages: ['/api/files/locked-ref.png', 'data:image/png;base64,ref'],
+    }))
+    const body = await response.json()
+    expect(body.imageUrl).toBe('/api/files/generated.png')
+    expect(body.usedLockedReference).toBe(true)
   })
 })

@@ -48,4 +48,15 @@ describe('OpenAIImageAdapter.buildGenerateRequest', () => {
     const request = adapter.buildGenerateRequest({ ...config, model: 'dall-e-3' }, { prompt: 'test' })
     expect(request.body).toMatchObject({ response_format: 'url', size: '1024x1024' })
   })
+
+  it('maps quality only for GPT Image and never sends response_format there', () => {
+    const high = adapter.buildGenerateRequest(config, { prompt: 'test', quality: 'high' })
+    expect(high.body).toMatchObject({ quality: 'high' })
+    expect(high.body).not.toHaveProperty('response_format')
+    const standard = adapter.buildGenerateRequest(config, { prompt: 'test', quality: 'standard' })
+    expect(standard.body).toMatchObject({ quality: 'medium' })
+    expect(standard.body).not.toHaveProperty('response_format')
+    const legacy = adapter.buildGenerateRequest({ ...config, model: 'dall-e-3' }, { prompt: 'test', quality: 'high' })
+    expect(legacy.body).not.toHaveProperty('quality')
+  })
 })

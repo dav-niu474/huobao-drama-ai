@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { aiClient, userIdContext, generationContext } from '@/lib/ai-config'
 import { requireAuth } from '@/lib/auth-helpers'
 import { collectSceneReferences } from '@/lib/reference-collector'
+import { mergeReferenceImages } from '@/lib/reference-lock'
 import { saveMediaFile } from '@/lib/file-storage'
 
 // GET /api/scenes/[id]/images - List all images for a scene
@@ -86,14 +87,12 @@ export async function POST(
 
       // Merge with explicitly provided referenceImages
       if (referenceImages?.length) {
-        const merged = [...referenceImages, ...autoRefs]
+        const merged = [...autoRefs, ...referenceImages]
         autoRefs = Array.from(new Set(merged)).filter(Boolean)
       }
 
       // Filter out invalid URLs
-      autoRefs = autoRefs.filter(
-        (url) => url && url.trim() && (url.startsWith('data:') || url.startsWith('http') || url.startsWith('/api/files/'))
-      )
+      autoRefs = mergeReferenceImages(autoRefs)
 
       const base64Image = await userIdContext.run(auth.userId, () => aiClient.generateImage(scenePrompt, negativePrompt, {
         width: 1344,

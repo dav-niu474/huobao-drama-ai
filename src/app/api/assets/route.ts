@@ -259,14 +259,17 @@ async function extractFromSource(
       category: prop.category,
       description: prop.description,
       imagePrompt: prop.imagePrompt,
+      bible: (prop as any).bible ?? '{}', bibleVersion: (prop as any).bibleVersion ?? 0,
+      sheetImageUrl: (prop as any).sheetImageUrl ?? null, lockedReferenceImage: (prop as any).lockedReferenceImage ?? null, styleLock: (prop as any).styleLock ?? false,
     }
 
     const allImageUrls: string[] = []
     if (prop.imageUrl) allImageUrls.push(prop.imageUrl)
+    for (const url of [(prop as any).sheetImageUrl, (prop as any).lockedReferenceImage]) if (typeof url === 'string' && url && !allImageUrls.includes(url)) allImageUrls.push(url)
 
     return {
       data: JSON.stringify(propData),
-      thumbnail: prop.imageUrl || null,
+      thumbnail: (prop as any).sheetImageUrl || prop.imageUrl || null,
       imagePrompt: prop.imagePrompt || null,
       imageUrls: JSON.stringify(allImageUrls),
     }

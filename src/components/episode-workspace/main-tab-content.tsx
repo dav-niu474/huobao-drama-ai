@@ -10,6 +10,8 @@ import { ExtractPanel } from '@/components/episode/extract-panel'
 import { VoicePanel } from '@/components/episode/voice-panel'
 import { CharImagesPanel } from '@/components/episode/char-images-panel'
 import { SceneImagesPanel } from '@/components/episode/scene-images-panel'
+import { PropImagesPanel } from '@/components/episode/prop-images-panel'
+import { Package } from 'lucide-react'
 import { DubbingPanel } from '@/components/episode/dubbing-panel'
 import { VideoPanel } from '@/components/episode/video-panel'
 import { ComposePanel } from '@/components/episode/compose-panel'
@@ -136,6 +138,7 @@ export function EpisodeWorkspaceMainTabContent(workspaceProps: EpisodeWorkspaceM
     { key: 'extract', label: '角色场景', icon: <Users className="size-3.5" /> },
     { key: 'chars', label: '角色形象', icon: <FileText className="size-3.5" /> },
     { key: 'scenes', label: '场景图片', icon: <Film className="size-3.5" /> },
+    { key: 'props', label: '道具图片', icon: <Package className="size-3.5" /> },
     { key: 'voice', label: '音色分配', icon: <Globe className="size-3.5" /> },
   ]
 
@@ -233,6 +236,17 @@ export function EpisodeWorkspaceMainTabContent(workspaceProps: EpisodeWorkspaceM
                 handleGenerateAllSceneImages={handleGenerateAllSceneImages}
                 handleUpload={handleUpload}
                 handleCopy={handleCopy}
+              />
+            )}
+            {settingsTab === 'props' && (
+              <PropImagesPanel
+                props={props}
+                aiLoading={aiLoading}
+                uploadingField={uploadingField}
+                handleUpload={handleUpload}
+                onRefresh={fetchEpisode}
+                dramaId={selectedDramaId ?? undefined}
+                episodeId={selectedEpisodeId ?? undefined}
               />
             )}
             {settingsTab === 'voice' && (

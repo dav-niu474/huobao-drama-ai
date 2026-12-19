@@ -19,7 +19,7 @@ export const imageMethods = {
   async generateImage(
     prompt: string,
     negativePrompt?: string,
-    options?: { width?: number; height?: number; size?: string; referenceImages?: string[] }
+    options?: { width?: number; height?: number; size?: string; referenceImages?: string[]; quality?: 'standard' | 'high' }
   ): Promise<string> {
     const provider = await getGenerationProvider('image', userIdContext.getStore())
     if (!provider) {
@@ -81,21 +81,30 @@ export const imageMethods = {
     if (options?.referenceImages?.length && provider.provider === 'gemini') {
       referenceImagesData = await fetchReferenceImagesAsBase64(options.referenceImages)
     }
+    const isGptImage = provider.model.toLowerCase().startsWith('gpt-image') && !!adapter.buildEditRequest
+    if (options?.referenceImages?.length && isGptImage) {
+      referenceImagesData = await fetchReferenceImagesAsBase64(options.referenceImages)
+    }
 
-    const req = adapter.buildGenerateRequest(config, {
-      prompt,
-      size,
-      negativePrompt,
-      referenceImages: options?.referenceImages,
-      referenceImagesData,
-    })
+    const req = isGptImage && referenceImagesData?.length && adapter.buildEditRequest
+      ? adapter.buildEditRequest(config, { prompt, size, referenceImagesData })
+      : adapter.buildGenerateRequest(config, {
+        prompt,
+        size,
+        negativePrompt,
+        // A GPT Image model cannot accept a URL-valued `image` field on generations.
+        // If an edit reference could not be fetched, fall back to prompt anchors.
+        referenceImages: isGptImage ? undefined : options?.referenceImages,
+        referenceImagesData,
+        quality: options?.quality,
+      })
     // 提交请求 + 解析响应整体接入重试（429/5xx/网络抖动自动退避重试；
     // AsyncTaskError 的报错文案不命中瞬态规则，不会被重复提交）
     const parsed = await withGenerationSubmitRetry(async () => {
       const res = await fetchImageRequest(req.url, {
         method: req.method,
         headers: req.headers,
-        body: JSON.stringify(req.body),
+        body: req.body instanceof FormData ? req.body : JSON.stringify(req.body),
       })
 
       if (!res.ok) {

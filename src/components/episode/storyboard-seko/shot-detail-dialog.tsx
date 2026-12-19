@@ -7,7 +7,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { shotTypeLabel } from '../helpers'
 import type { StoryboardPanelProps } from '../types'
-import type { Character, Scene, Storyboard } from '@/lib/store'
+import type { Character, Prop, Scene, Storyboard } from '@/lib/store'
+import { ShotAssetPicker } from './shot-asset-picker'
 import { CAMERA_MOVEMENT_LABELS, DARK_SELECT_CLS, DARK_SELECT_CONTENT_CLS, PromptBlock, SHOT_TYPE_OPTIONS, cameraLabel, parseReferenceImages, padShotNumber } from './shared'
 
 // ── Detail dialog ───────────────────────────────────────────────
@@ -16,6 +17,7 @@ interface DetailDialogProps {
   sb: Storyboard | null
   characters: Character[]
   scenes: Scene[]
+  props: Prop[]
   copiedField: string | null
   uploadingField: string | null
   generatingShotImg: string | null
@@ -34,6 +36,7 @@ export function ShotDetailDialog({
   sb,
   characters,
   scenes,
+  props,
   copiedField,
   uploadingField,
   generatingShotImg,
@@ -66,17 +69,6 @@ export function ShotDetailDialog({
   })()
 
   const refImages = parseReferenceImages(sb?.referenceImages ?? null)
-  const charHaystack = [sb?.description, sb?.action, sb?.dialogueChar]
-    .filter(Boolean)
-    .join(' ')
-  const sceneHaystack = [sb?.description, sb?.action].filter(Boolean).join(' ')
-  const matchedChars = charHaystack
-    ? characters.filter((c) => c.imageUrl && c.name && charHaystack.includes(c.name))
-    : []
-  const matchedScenes = sceneHaystack
-    ? scenes.filter((s) => s.imageUrl && s.location && sceneHaystack.includes(s.location))
-    : []
-  const hasRefs = refImages.length > 0 || matchedChars.length > 0 || matchedScenes.length > 0
 
   const actionBtnCls = 'border-neutral-700 bg-transparent text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100'
 
@@ -91,7 +83,7 @@ export function ShotDetailDialog({
         <DialogContent
           key={sb.id}
           showCloseButton={false}
-          className="max-w-[calc(100%-2rem)] gap-0 overflow-hidden border-neutral-800 bg-neutral-900 p-0 text-neutral-200 sm:max-w-3xl"
+          className="max-w-[calc(100%-2rem)] gap-0 overflow-hidden border-neutral-800 bg-neutral-900 p-0 text-neutral-200 sm:max-w-4xl"
         >
           {/* a11y title (visually hidden) */}
           <DialogTitle className="sr-only">镜头详情</DialogTitle>
@@ -135,7 +127,7 @@ export function ShotDetailDialog({
           </div>
 
           {/* Body: left preview+prompts / right refs+editable fields */}
-          <div className="grid max-h-[75vh] overflow-y-auto md:max-h-none md:grid-cols-[1fr_260px] md:overflow-hidden">
+          <div className="grid max-h-[75vh] overflow-y-auto md:max-h-none md:grid-cols-[1fr_300px] md:overflow-hidden">
             {/* LEFT */}
             <div className="min-w-0 space-y-4 border-neutral-800 p-5 md:max-h-[75vh] md:overflow-y-auto md:border-r">
               {/* Preview */}
@@ -290,51 +282,31 @@ export function ShotDetailDialog({
 
             {/* RIGHT */}
             <div className="space-y-4 overflow-y-auto border-t border-neutral-800 p-5 md:max-h-[75vh] md:border-t-0">
-              {/* Reference images */}
+              {/* Per-shot cited assets: thumbnail picker + reference list */}
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-neutral-200">参考图</h4>
-                {hasRefs ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {refImages.map((url, i) => (
-                      <img
-                        key={`ref-${i}`}
-                        src={url}
-                        alt={`参考图 ${i + 1}`}
-                        loading="lazy"
-                        className="aspect-square w-full rounded border border-neutral-800 object-cover transition-transform hover:scale-105"
-                      />
-                    ))}
-                    {matchedChars.map((c) => (
-                      <div key={c.id} className="flex min-w-0 flex-col items-center gap-1">
+                <h4 className="mb-2 text-xs font-semibold text-neutral-200">本镜引用资产</h4>
+                <ShotAssetPicker
+                  sb={sb}
+                  characters={characters}
+                  scenes={scenes}
+                  props={props}
+                  onChange={(patch) => void onUpdate(sb.id, patch)}
+                />
+                {refImages.length > 0 && (
+                  <div className="mt-3">
+                    <h5 className="mb-1.5 text-[11px] font-semibold text-neutral-300">附加参考图</h5>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {refImages.map((url, i) => (
                         <img
-                          src={c.imageUrl!}
-                          alt={c.name}
+                          key={`ref-${i}`}
+                          src={url}
+                          alt={`参考图 ${i + 1}`}
                           loading="lazy"
-                          className="aspect-square w-full rounded border border-neutral-800 object-cover transition-transform hover:scale-105"
+                          className="aspect-square w-full rounded border border-neutral-800 object-cover"
                         />
-                        <span className="w-full truncate text-center text-[9px] text-neutral-500">
-                          {c.name}
-                        </span>
-                      </div>
-                    ))}
-                    {matchedScenes.map((s) => (
-                      <div key={s.id} className="flex min-w-0 flex-col items-center gap-1">
-                        <img
-                          src={s.imageUrl!}
-                          alt={s.location}
-                          loading="lazy"
-                          className="aspect-square w-full rounded border border-neutral-800 object-cover transition-transform hover:scale-105"
-                        />
-                        <span className="w-full truncate text-center text-[9px] text-neutral-500">
-                          {s.location}
-                        </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                ) : (
-                  <p className="text-[10px] text-neutral-600">
-                    暂无参考图 — 生成角色/场景形象后自动关联
-                  </p>
                 )}
               </div>
 

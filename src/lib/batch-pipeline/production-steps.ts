@@ -13,14 +13,14 @@ export async function executeCharacterImages(
 ): Promise<void> {
   // Get characters without images
   const characters = await db.character.findMany({
-    where: { dramaId, imageUrl: null },
+    where: { dramaId, sheetImageUrl: null },
   })
   if (characters.length === 0) return
 
   // Generate character images one by one
   for (const char of characters) {
     try {
-      await internalApi(dramaId, '/api/ai/generate-character-image', {
+      await internalApi(dramaId, '/api/ai/generate-character-sheet', {
         characterId: char.id,
       })
     } catch (err) {
@@ -98,6 +98,7 @@ export async function executeShotFrames(
         prompt: sb.imagePrompt,
         size: '1024x576',
         episodeId: episode.id,
+        storyboardId: sb.id,
         dialogueChar: sb.dialogueChar || undefined,
       })
 

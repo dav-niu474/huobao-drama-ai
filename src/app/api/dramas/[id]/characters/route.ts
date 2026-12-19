@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { parseCharacterBible, bibleSummary } from '@/lib/asset-bible';
 
 // GET /api/dramas/[id]/characters - List characters for a drama
 export async function GET(
@@ -61,7 +62,7 @@ export async function PATCH(
   try {
     const { id: dramaId } = await params;
     const body = await request.json();
-    const { characterId, voiceId, voiceStyle, personality, appearance, imagePrompt } = body;
+    const { characterId, voiceId, voiceStyle, personality, appearance, imagePrompt, bible } = body;
 
     if (!characterId) {
       return NextResponse.json({ error: 'characterId is required' }, { status: 400 });
@@ -77,18 +78,32 @@ export async function PATCH(
     }
 
     // Build update data from provided fields
-    const updateData: Record<string, string> = {};
+    const updateData: Record<string, unknown> = {};
     if (voiceId !== undefined) updateData.voiceId = voiceId;
     if (voiceStyle !== undefined) updateData.voiceStyle = voiceStyle;
     if (personality !== undefined) updateData.personality = personality;
     if (appearance !== undefined) updateData.appearance = appearance;
     if (imagePrompt !== undefined) updateData.imagePrompt = imagePrompt;
+    if (bible !== undefined) {
+      if (!bible || typeof bible !== 'object' || Array.isArray(bible)) {
+        return NextResponse.json({ error: 'bible must be an object' }, { status: 400 });
+      }
+      // 与存量圣经合并后 normalize（未传字段保留，传空串即清空），版本 +1，
+      // appearance 同步为圣经摘要，下游旧通道读到的仍是最新锚点描述。
+      const existing = parseCharacterBible((character as any).bible ?? '{}');
+      const normalized = parseCharacterBible({ ...existing, ...(bible as Record<string, unknown>) });
+      updateData.bible = JSON.stringify(normalized);
+      updateData.bibleVersion = (((character as any).bibleVersion as number) || 0) + 1;
+      const summary = bibleSummary(normalized);
+      if (summary) updateData.appearance = summary;
+      if (normalized.voice) updateData.voiceStyle = normalized.voice;
+    }
 
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
-    const updated = await db.character.update({
+    const updated = await (db.character.update as any)({
       where: { id: characterId },
       data: updateData,
     });

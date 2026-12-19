@@ -1,5 +1,11 @@
 import { db } from '@/lib/db'
 import { ToolExecutor } from './shared'
+import { parseCharacterBible, parseSceneBible, parsePropBible, isPropBibleEmpty, bibleSummary } from '@/lib/asset-bible'
+
+function bibleIsEmpty(bible: Record<string, unknown>): boolean {
+  return Object.values(bible).every((v) =>
+    Array.isArray(v) ? v.length === 0 : !String(v ?? '').trim())
+}
 
 // ============================================================
 
@@ -34,6 +40,8 @@ export const readExistingCharacters: ToolExecutor = async (_params, context) => 
     personality: c.personality,
     voiceStyle: c.voiceStyle,
     voiceId: c.voiceId,
+    bible: parseCharacterBible((c as any).bible ?? '{}'),
+    bibleVersion: ((c as any).bibleVersion as number) || 0,
   }))
 }
 
@@ -48,6 +56,8 @@ export const readExistingScenes: ToolExecutor = async (_params, context) => {
     timeOfDay: s.timeOfDay,
     description: s.description,
     prompt: s.prompt,
+    bible: parseSceneBible((s as any).bible ?? '{}'),
+    bibleVersion: ((s as any).bibleVersion as number) || 0,
   }))
 }
 
@@ -61,6 +71,7 @@ export const saveCharacters: ToolExecutor = async (params, context) => {
     personality?: string
     voiceStyle?: string
     imagePrompt?: string
+    bible?: Record<string, unknown> | string
   }>
 
   if (!Array.isArray(characters)) {
@@ -80,9 +91,10 @@ export const saveCharacters: ToolExecutor = async (params, context) => {
       (e) => e.name.toLowerCase() === char.name.toLowerCase()
     )
 
+    const incomingBible = char.bible !== undefined ? parseCharacterBible(char.bible) : null
     if (existingChar) {
       // Merge: update empty fields with new data
-      const updateData: Record<string, string> = {}
+      const updateData: Record<string, unknown> = {}
       if (!existingChar.role && char.role) updateData.role = char.role
       if (!existingChar.gender && char.gender) updateData.gender = char.gender
       if (!existingChar.age && char.age) updateData.age = char.age
@@ -94,9 +106,19 @@ export const saveCharacters: ToolExecutor = async (params, context) => {
         updateData.voiceStyle = char.voiceStyle
       if (!existingChar.imagePrompt && char.imagePrompt)
         updateData.imagePrompt = char.imagePrompt
+      // 圣经只补空：已有圣经（可能用户手改过）绝不被重新提取覆盖
+      if (incomingBible && !bibleIsEmpty(incomingBible as any) &&
+          bibleIsEmpty(parseCharacterBible((existingChar as any).bible ?? '{}') as any)) {
+        updateData.bible = JSON.stringify(incomingBible)
+        updateData.bibleVersion = (((existingChar as any).bibleVersion as number) || 0) + 1
+        if (!existingChar.appearance && !updateData.appearance) {
+          const summary = bibleSummary(incomingBible)
+          if (summary) updateData.appearance = summary
+        }
+      }
 
       if (Object.keys(updateData).length > 0) {
-        await db.character.update({
+        await (db.character.update as any)({
           where: { id: existingChar.id },
           data: updateData,
         })
@@ -106,17 +128,19 @@ export const saveCharacters: ToolExecutor = async (params, context) => {
       }
     } else {
       // Create new character
-      await db.character.create({
+      const hasBible = !!incomingBible && !bibleIsEmpty(incomingBible as any)
+      await (db.character.create as any)({
         data: {
           dramaId: context.dramaId,
           name: char.name,
           role: char.role || 'supporting',
           gender: char.gender || 'unknown',
           age: char.age || '',
-          appearance: char.appearance || '',
+          appearance: char.appearance || (hasBible ? bibleSummary(incomingBible!) : ''),
           personality: char.personality || '',
-          voiceStyle: char.voiceStyle || '',
+          voiceStyle: char.voiceStyle || incomingBible?.voice || '',
           imagePrompt: char.imagePrompt || '',
+          ...(hasBible ? { bible: JSON.stringify(incomingBible), bibleVersion: 1 } : {}),
         },
       })
       results.push({ name: char.name, action: 'created' })
@@ -132,6 +156,7 @@ export const saveScenes: ToolExecutor = async (params, context) => {
     timeOfDay?: string
     description?: string
     prompt?: string
+    bible?: Record<string, unknown> | string
   }>
 
   if (!Array.isArray(scenes)) {
@@ -153,9 +178,10 @@ export const saveScenes: ToolExecutor = async (params, context) => {
         e.timeOfDay === (scene.timeOfDay || 'day')
     )
 
+    const incomingBible = scene.bible !== undefined ? parseSceneBible(scene.bible) : null
     if (existingScene) {
       // Merge: update with richer description if available
-      const updateData: Record<string, string> = {}
+      const updateData: Record<string, unknown> = {}
       if (
         scene.description &&
         scene.description.length > existingScene.description.length
@@ -173,8 +199,15 @@ export const saveScenes: ToolExecutor = async (params, context) => {
         updateData.prompt = scene.prompt
       }
 
+      // 圣经只补空：已有圣经绝不被重新提取覆盖
+      if (incomingBible && !bibleIsEmpty(incomingBible as any) &&
+          bibleIsEmpty(parseSceneBible((existingScene as any).bible ?? '{}') as any)) {
+        updateData.bible = JSON.stringify(incomingBible)
+        updateData.bibleVersion = (((existingScene as any).bibleVersion as number) || 0) + 1
+      }
+
       if (Object.keys(updateData).length > 0) {
-        await db.scene.update({
+        await (db.scene.update as any)({
           where: { id: existingScene.id },
           data: updateData,
         })
@@ -184,13 +217,15 @@ export const saveScenes: ToolExecutor = async (params, context) => {
       }
     } else {
       // Create new scene
-      await db.scene.create({
+      const hasBible = !!incomingBible && !bibleIsEmpty(incomingBible as any)
+      await (db.scene.create as any)({
         data: {
           dramaId: context.dramaId,
           location: scene.location,
           timeOfDay: scene.timeOfDay || 'day',
-          description: scene.description || '',
+          description: scene.description || (hasBible ? bibleSummary(incomingBible) : ''),
           prompt: scene.prompt || '',
+          ...(hasBible ? { bible: JSON.stringify(incomingBible), bibleVersion: 1 } : {}),
         },
       })
       results.push({ location: scene.location, action: 'created' })
@@ -215,6 +250,9 @@ export const readExistingProps: ToolExecutor = async (_params, context) => {
     category: p.category,
     description: p.description,
     imagePrompt: p.imagePrompt,
+    bible: parsePropBible((p as any).bible ?? '{}'),
+    bibleVersion: ((p as any).bibleVersion as number) || 0,
+    sheetImageUrl: (p as any).sheetImageUrl ?? null, lockedReferenceImage: (p as any).lockedReferenceImage ?? null, styleLock: (p as any).styleLock ?? false,
   }))
 }
 
@@ -224,6 +262,7 @@ export const saveProps: ToolExecutor = async (params, context) => {
     category?: string
     description?: string
     imagePrompt?: string
+    bible?: Record<string, unknown> | string
   }>
 
   if (!Array.isArray(props)) {
@@ -245,7 +284,7 @@ export const saveProps: ToolExecutor = async (params, context) => {
 
     if (existingProp) {
       // Merge: update empty fields with new data
-      const updateData: Record<string, string> = {}
+      const updateData: Record<string, unknown> = {}
       if (!existingProp.category && prop.category) updateData.category = prop.category
       if (!existingProp.description && prop.description) updateData.description = prop.description
       if (!existingProp.imagePrompt && prop.imagePrompt) updateData.imagePrompt = prop.imagePrompt
@@ -253,6 +292,8 @@ export const saveProps: ToolExecutor = async (params, context) => {
       if (prop.description && prop.description.length > existingProp.description.length) {
         updateData.description = prop.description
       }
+      const incomingBible = prop.bible !== undefined ? parsePropBible(prop.bible) : null
+      if (incomingBible && !isPropBibleEmpty(incomingBible) && isPropBibleEmpty((existingProp as any).bible ?? '{}')) { updateData.bible = JSON.stringify(incomingBible); updateData.bibleVersion = (((existingProp as any).bibleVersion as number)||0)+1; if (!existingProp.description && !updateData.description) updateData.description = bibleSummary(incomingBible) }
 
       if (Object.keys(updateData).length > 0) {
         await db.prop.update({
@@ -265,13 +306,16 @@ export const saveProps: ToolExecutor = async (params, context) => {
       }
     } else {
       // Create new prop
-      await db.prop.create({
+      const incomingBible = prop.bible !== undefined ? parsePropBible(prop.bible) : null
+      const hasBible = !!incomingBible && !isPropBibleEmpty(incomingBible)
+      await (db.prop.create as any)({
         data: {
           dramaId: context.dramaId,
           name: prop.name,
           category: prop.category || 'other',
-          description: prop.description || '',
+          description: prop.description || (hasBible ? bibleSummary(incomingBible!) : ''),
           imagePrompt: prop.imagePrompt || null,
+          ...(hasBible ? { bible: JSON.stringify(incomingBible), bibleVersion: 1 } : {}),
         },
       })
       results.push({ name: prop.name, action: 'created' })

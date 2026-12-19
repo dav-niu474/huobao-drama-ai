@@ -29,6 +29,8 @@ export interface SupplierPreset {
   protocol: string
   defaultBaseUrl: string
   description: string
+  /** Official sign-up page for obtaining an API key (only when verified). */
+  signupUrl?: string
 }
 
 export const PROVIDER_PRESETS: Record<AiCategory, ProviderPreset[]> = {
@@ -610,5 +612,5 @@ export const SUPPLIER_PRESETS: SupplierPreset[] = [
     })
     return items
   }, []),
-  { provider: 'grooroute', name: 'GrooRoute', protocol: 'openai', defaultBaseUrl: 'https://grooroute.com/v1', description: 'GrooRoute OpenAI 兼容 API' },
+  { provider: 'grooroute', name: 'GrooRoute', protocol: 'openai', defaultBaseUrl: 'https://grooroute.com/v1', description: 'GrooRoute OpenAI 兼容 API（文本/图片等模型，填 Key 后实时拉取）', signupUrl: 'https://grooroute.com/sign-up?aff=2OTo' },
 ]

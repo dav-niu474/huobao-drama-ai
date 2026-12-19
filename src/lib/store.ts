@@ -38,6 +38,13 @@ export interface Prop {
   description: string
   imagePrompt: string | null
   imageUrl: string | null
+  // Anchor fields (optional until the prop bible/sheet lands server-side)
+  sheetImageUrl?: string | null
+  lockedReferenceImage?: string | null
+  referenceImageUrl?: string | null
+  bible?: string
+  bibleVersion?: number
+  styleLock?: boolean
   assetId: string | null
   createdAt: string
   updatedAt: string
@@ -95,6 +102,8 @@ export interface Character {
   voiceId: string | null
   imagePrompt: string | null
   imageUrl: string | null
+  sheetImageUrl: string | null
+  referenceImageUrl?: string | null
   frontImageUrl: string | null
   sideImageUrl: string | null
   backImageUrl: string | null
@@ -103,6 +112,8 @@ export interface Character {
   styleLock: boolean
   lockedReferenceImage: string | null
   visualFingerprint: string  // JSON string
+  bible?: string
+  bibleVersion?: number
   episodeIds: string         // JSON array of episode IDs
   createdAt: string
   updatedAt: string
@@ -119,6 +130,10 @@ export interface Scene {
   assetId: string | null
   // Consistency fields
   styleLock: boolean
+  bible?: string
+  bibleVersion?: number
+  sheetImageUrl?: string | null
+  referenceImageUrl?: string | null
   lockedReferenceImage: string | null
   episodeIds: string         // JSON array of episode IDs
   createdAt: string
@@ -146,6 +161,11 @@ export interface Storyboard {
   firstFrameUrl: string | null
   lastFrameUrl: string | null
   referenceImages: string | null
+  // Per-shot cited assets (optional: legacy rows predate these fields)
+  characterIds?: string      // JSON array of character ids
+  sceneId?: string | null
+  propIds?: string           // JSON array of prop ids
+  assetRefs?: string
   videoUrl: string | null
   ttsAudioUrl: string | null
   composedUrl: string | null

@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { parsePropBible, bibleSummary } from '@/lib/asset-bible'
 
 export async function PATCH(
   request: NextRequest,
@@ -16,19 +17,29 @@ export async function PATCH(
     const body = await request.json()
 
     // Only allow updating specific fields
-    const allowedFields = ['name', 'category', 'description', 'imagePrompt', 'imageUrl']
+    const allowedFields = ['name', 'category', 'description', 'imagePrompt', 'imageUrl', 'sheetImageUrl', 'lockedReferenceImage', 'styleLock']
     const data: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(body)) {
       if (allowedFields.includes(key)) {
         data[key] = value
       }
     }
+    if (Object.prototype.hasOwnProperty.call(body, 'bible')) {
+      if (!body.bible || typeof body.bible !== 'object' || Array.isArray(body.bible)) return NextResponse.json({ error: 'bible must be an object' }, { status: 400 })
+      const existing = await db.prop.findUnique({ where: { id } })
+      if (!existing) return NextResponse.json({ error: '道具不存在' }, { status: 404 })
+      const bible = parsePropBible({ ...parsePropBible((existing as any).bible ?? '{}'), ...(body.bible as Record<string, unknown>) })
+      data.bible = JSON.stringify(bible)
+      data.bibleVersion = (((existing as any).bibleVersion as number) || 0) + 1
+      const summary = bibleSummary(bible)
+      if (summary && data.description === undefined) data.description = summary
+    }
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: '没有可更新的字段' }, { status: 400 })
     }
 
-    const prop = await db.prop.update({
+    const prop = await (db.prop.update as any)({
       where: { id },
       data,
     })
